@@ -1,6 +1,7 @@
 # ADR-0005: Moroccan legal context
 
-- Status: **Proposed — needs written confirmation by the firm's lawyers** before M4 and M6
+- Status: **Accepted** by the firm's lawyers on 2026-11-29. Each deadline rule (M6) still
+  records which lawyer approved it.
 - Date: 2026-11-27
 
 The original brief references US rules (ABA Model Rules 1.6, 1.15, 1.1, IOLTA). The

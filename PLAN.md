@@ -70,7 +70,10 @@ Money is stored as integer centimes, never floating point.
 
 ## Phased task list
 
-Proposed **v1** for the firm: M0 + M1 + M2 + M6 + backups from M10.
+**v1 (confirmed by the firm, 2026-11-29):** M0 + M1 + M2 + M9 (office-network sync) +
+M6 + backups and user accounts from M10, built in that order. The firm has 4 users
+sharing one office server, so sync moves into v1: without it each computer would hold
+separate data and the conflict check could not see the whole firm.
 
 ### M0. Foundations
 Tauri shell, SQLCipher database, key vault, migrations, audit log, Arabic/French RTL
@@ -139,17 +142,23 @@ shell, CI, Windows installer.
 
 | # | Risk | Mitigation |
 |---|---|---|
-| 1 | Scope: M0–M11 is months of full-time work | Ship v1 (M0, M1, M2, M6, backups) and prioritise the rest on real use |
-| 2 | Legal mismatch with the US-centric brief | ADR-0005 confirmed in writing by the lawyers before M4 and M6 |
+| 1 | Scope: M0–M11 is months of full-time work | Ship v1 (M0, M1, M2, M9 LAN sync, M6, backups) and prioritise the rest on real use |
+| 2 | Legal mismatch with the US-centric brief | ADR-0005 accepted by the firm's lawyers; each deadline rule still records its approver |
 | 3 | Offline money conflicts | Provisional entries, server validation, rejection not merge, review queue, period close |
 | 4 | Lost key = lost data | Printed recovery key, encrypted backups, restore tested in CI and quarterly |
 | 5 | Sync bugs causing divergence | Server-authoritative, idempotent ops, per-table checksums, multi-device simulation, in-app sync diagnostic |
 
-## Decisions waiting for the firm
+## Decisions
 
-1. Confirm ADR-0005 (client funds via the bar account, deadline rules, CNDP).
-2. Where the sync server lives: an office computer (data never leaves the office, no
-   sync outside it) or a cloud server (sync anywhere, data stored encrypted).
-3. Number of users and devices; all Windows?
-4. Confirm the v1 scope.
-5. Remote wipe and maximum offline period policy.
+Answered by the firm on 2026-11-29:
+- ADR-0005 (Moroccan legal context) accepted by the firm's lawyers.
+- 4 users; the sync server runs on an office computer (data stays in the office).
+- v1 scope as above.
+
+Still open:
+1. **Server implementation** — proposed in ADR-0002 (amended): run the server inside
+   the same app on the office computer, in Rust with SQLCipher, instead of Node +
+   PostgreSQL. Needs approval before M9.
+2. One computer per user, or shared computers? (Decides whether M1 needs a login per
+   person or one owner per installation.) M1 assumes one owner per installation.
+3. Remote wipe and maximum offline period policy (M10).

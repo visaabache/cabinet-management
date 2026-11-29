@@ -24,7 +24,24 @@ A custom protocol on a well-understood pattern:
 - **Pull**: by cursor (`last_server_seq`) per stream.
 - Per-table checksums after each sync; mismatch triggers a full resync of that table.
 
-Server: Fastify + TypeScript + PostgreSQL (all free and open source).
+Server: Fastify + TypeScript + PostgreSQL (all free and open source) — see the
+amendment below.
+
+## Amendment (2026-11-29) — proposed, awaiting approval
+
+The firm has 4 users and wants the server on an office computer, with no IT staff.
+A Node + PostgreSQL install on a Windows office PC means two extra runtimes to
+install, update, back up and secure. Proposal: the **same desktop app** offers a
+"server mode" on one office computer:
+- server logic in Rust, reusing `cabinet-core` (validation, audit chain, ledger rules);
+- server database in SQLCipher, encrypted like the clients' databases;
+- HTTPS on the office network with a certificate the app generates, pinned by each
+  client at pairing time (scan or type a pairing code once per computer);
+- one installer for every computer, one backup routine.
+
+Trade-off: PostgreSQL scales further, but 4 users and one office are far below what
+SQLite handles; the protocol (ADR-0002) does not change, so moving to PostgreSQL
+later stays possible.
 
 ## Consequences
 The protocol, its conflict rules (ADR-0003) and a multi-device simulation harness are

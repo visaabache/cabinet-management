@@ -9,13 +9,11 @@ function AuthLayout({ title, intro, children }: { title: string; intro: string; 
   return (
     <div className="grid min-h-full place-items-center bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(176,141,87,.18),transparent_60%)] p-6">
       <div className="w-full max-w-[440px] rounded-[20px] border border-line bg-white p-8 shadow-[0_18px_50px_-18px_rgba(14,27,44,.35)]">
-        <div className="mb-6 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <img src="/logo-mark.png" alt="" className="h-11 w-auto" />
-            <div><b className="block leading-tight">{t.app_name}</b><small className="text-slate-500">{t.app_sub}</small></div>
-          </div>
+        <div className="-mt-2 mb-2 flex justify-end">
           <button type="button" className="btn-ghost h-8 px-3 text-sm" onClick={toggleLang}>{t.lang_switch}</button>
         </div>
+        <img src="/logo-full.png" alt={t.app_name} className="mx-auto mb-6 h-32 w-auto" />
+        <p className="sr-only">{t.app_sub}</p>
         <h1 className="mb-1 text-xl font-bold">{title}</h1>
         <p className="mb-6 text-slate-600">{intro}</p>
         {children}
