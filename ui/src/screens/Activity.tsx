@@ -11,7 +11,7 @@ interface LogEntry {
 const words: Record<Lang, Record<string, string>> = {
   ar: {
     create: "إضافة", update: "تعديل", delete: "حذف",
-    contact: "شخص", matter: "ملف", matter_party: "طرف في ملف", task: "مهمة", time_entry: "وقت مصروف",
+    contact: "شخص", matter: "ملف", matter_party: "طرف في ملف", task: "مهمة", time_entry: "وقت مصروف", conflict_check: "فحص تعارض المصالح",
     "vault.created": "إعداد البرنامج على هذا الجهاز", "session.unlocked": "فتح البرنامج", "session.locked": "قفل البرنامج",
     "vault.password_changed": "تغيير كلمة المرور", "firm.profile_updated": "تعديل معلومات المكتب", "vault.recovered": "استرجاع بمفتاح الاسترجاع", "license.activated": "تفعيل مفتاح الاشتراك",
     when: "التاريخ والوقت", who: "المستخدم", computer: "الجهاز", what: "العملية", record: "العنصر", more: "عرض المزيد",
@@ -20,7 +20,7 @@ const words: Record<Lang, Record<string, string>> = {
   },
   fr: {
     create: "Ajout", update: "Modification", delete: "Suppression",
-    contact: "personne", matter: "dossier", matter_party: "partie au dossier", task: "tâche", time_entry: "temps passé",
+    contact: "personne", matter: "dossier", matter_party: "partie au dossier", task: "tâche", time_entry: "temps passé", conflict_check: "vérification de conflit",
     "vault.created": "Configuration du logiciel sur cet ordinateur", "session.unlocked": "Ouverture du logiciel", "session.locked": "Verrouillage",
     "vault.password_changed": "Changement de mot de passe", "firm.profile_updated": "Modification du profil du cabinet", "vault.recovered": "Récupération par clé", "license.activated": "Activation de la clé d'abonnement",
     when: "Date et heure", who: "Utilisateur", computer: "Ordinateur", what: "Opération", record: "Élément", more: "Afficher plus",

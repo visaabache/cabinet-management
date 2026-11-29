@@ -2,6 +2,7 @@
 //! migrations and audit log. No UI code lives here; the Tauri app calls this crate.
 
 pub mod audit;
+pub mod conflicts;
 pub mod db;
 pub mod entities;
 pub mod error;
@@ -180,18 +181,21 @@ impl Session {
 
     pub fn create(&mut self, entity: &str, input: &serde_json::Map<String, serde_json::Value>) -> Result<serde_json::Map<String, serde_json::Value>> {
         self.ensure_writable()?;
+        protected(entity)?;
         let ctx = entities::Ctx { device_id: &self.device_id, actor: &self.user_id };
         entities::create(&mut self.conn, &ctx, entity, input)
     }
 
     pub fn update(&mut self, entity: &str, id: &str, changes: &serde_json::Map<String, serde_json::Value>) -> Result<serde_json::Map<String, serde_json::Value>> {
         self.ensure_writable()?;
+        protected(entity)?;
         let ctx = entities::Ctx { device_id: &self.device_id, actor: &self.user_id };
         entities::update(&mut self.conn, &ctx, entity, id, changes)
     }
 
     pub fn delete(&mut self, entity: &str, id: &str) -> Result<()> {
         self.ensure_writable()?;
+        protected(entity)?;
         let ctx = entities::Ctx { device_id: &self.device_id, actor: &self.user_id };
         entities::delete(&mut self.conn, &ctx, entity, id)
     }
@@ -315,6 +319,47 @@ impl Session {
         self.license_status()
     }
 
+    /// Runs a conflict-of-interest check (M2) and keeps it, with its results, as a
+    /// record of the firm's diligence. It starts undecided.
+    pub fn run_conflict_check(&mut self, subject: &str, parties: &[conflicts::Party]) -> Result<serde_json::Map<String, serde_json::Value>> {
+        self.ensure_writable()?;
+        let parties = conflicts::clean_parties(parties)?;
+        let results = conflicts::search(&self.conn, &parties)?;
+        let hit_count: usize = results.iter().map(|r| r.hits.len()).sum();
+        let conflict_count: usize = results.iter().map(|r| r.hits.iter().filter(|h| h.conflict).count()).sum();
+        let input = serde_json::json!({
+            "subject": subject,
+            "parties": serde_json::to_string(&parties)?,
+            "results": serde_json::to_string(&results)?,
+            "hit_count": hit_count,
+            "conflict_count": conflict_count,
+        });
+        let ctx = entities::Ctx { device_id: &self.device_id, actor: &self.user_id };
+        entities::create(&mut self.conn, &ctx, "conflict_check", input.as_object().expect("object"))
+    }
+
+    /// Records the lawyer's decision on a check. Going ahead despite a conflict
+    /// ("proceed") needs a note, e.g. the client's written consent.
+    pub fn decide_conflict_check(&mut self, id: &str, decision: &str, note: &str, matter_id: Option<&str>) -> Result<serde_json::Map<String, serde_json::Value>> {
+        self.ensure_writable()?;
+        let check = entities::get(&self.conn, "conflict_check", id)?.ok_or(Error::NotFound)?;
+        if decision == "pending" {
+            return Err(Error::Validation { field: "decision".into(), code: "required" });
+        }
+        let conflicts = check.get("conflict_count").and_then(serde_json::Value::as_i64).unwrap_or(0);
+        if decision == "proceed" && note.trim().is_empty() {
+            return Err(Error::Validation { field: "decision_note".into(), code: "required" });
+        }
+        if decision == "clear" && conflicts > 0 && note.trim().is_empty() {
+            // Calling a flagged check clear means the lawyer judged the hits unrelated:
+            // say why.
+            return Err(Error::Validation { field: "decision_note".into(), code: "required" });
+        }
+        let changes = serde_json::json!({ "decision": decision, "decision_note": note, "matter_id": matter_id });
+        let ctx = entities::Ctx { device_id: &self.device_id, actor: &self.user_id };
+        entities::update(&mut self.conn, &ctx, "conflict_check", id, changes.as_object().expect("object"))
+    }
+
     /// Activity log: who changed what, when, on which computer.
     pub fn activity(&self, q: &audit::LogQuery) -> Result<Vec<audit::LogEntry>> {
         audit::list(&self.conn, q)
@@ -327,4 +372,13 @@ impl Session {
     pub fn data_dir(&self) -> &Path {
         &self.dir.0
     }
+}
+
+/// Records written only through their own methods (conflict checks are run and decided,
+/// never edited or deleted).
+fn protected(entity: &str) -> Result<()> {
+    if entity == "conflict_check" {
+        return Err(Error::Validation { field: "entity".into(), code: "protected" });
+    }
+    Ok(())
 }

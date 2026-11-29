@@ -3,9 +3,10 @@ import { api, asUiError, type FirmProfile, type LicenseStatus, type UiError, typ
 import { useI18n } from "../App";
 import { fmt, type Strings } from "../i18n";
 import { ActivityLog } from "./Activity";
+import { Conflicts } from "./Conflicts";
 import { AllTasks, Clients, Matters, Overview } from "./Records";
 
-type Page = "dashboard" | "clients" | "matters" | "tasks" | "activity" | "settings";
+type Page = "dashboard" | "clients" | "matters" | "conflicts" | "tasks" | "activity" | "settings";
 
 const icons: Record<string, ReactNode> = {
   dashboard: <path d="M3 12l9-8 9 8M5 10v10h14V10" />,
@@ -27,7 +28,6 @@ function Icon({ name, className = "h-[18px] w-[18px]" }: { name: string; classNa
 
 // Modules planned in PLAN.md; enabled as each milestone ships.
 const upcoming: { key: string; label: keyof Strings; milestone: string }[] = [
-  { key: "conflicts", label: "nav_conflicts", milestone: "M2" },
   { key: "calendar", label: "nav_calendar", milestone: "M6" },
   { key: "documents", label: "nav_documents", milestone: "M5" },
   { key: "billing", label: "nav_billing", milestone: "M3" },
@@ -68,6 +68,7 @@ export function Shell({ onLock }: { onLock: () => void }) {
           {navItem("dashboard", t.nav_dashboard, { active: page === "dashboard", onClick: () => go("dashboard") })}
           {navItem("clients", t.nav_clients, { active: page === "clients", onClick: () => go("clients") })}
           {navItem("matters", t.nav_matters, { active: page === "matters", onClick: () => go("matters") })}
+          {navItem("conflicts", t.nav_conflicts, { active: page === "conflicts", onClick: () => go("conflicts") })}
           {navItem("tasks", t.nav_tasks, { active: page === "tasks", onClick: () => go("tasks") })}
           {navItem("activity", t.audit_title, { active: page === "activity", onClick: () => go("activity") })}
           {upcoming.map((m) => navItem(m.key, t[m.label] as string, { disabled: true, badge: t.soon }))}
@@ -84,6 +85,7 @@ export function Shell({ onLock }: { onLock: () => void }) {
         {page === "dashboard" && <Dashboard go={go} />}
         {page === "clients" && <Clients openMatter={openMatter} />}
         {page === "matters" && <Matters openId={matterId} onOpen={setMatterId} />}
+        {page === "conflicts" && <Conflicts />}
         {page === "tasks" && <AllTasks />}
         {page === "activity" && <ActivityLog />}
         {page === "settings" && <Settings firm={firm} onFirmChange={setFirm} license={license} onLicense={setLicense} />}

@@ -141,6 +141,7 @@ pub fn list(conn: &Connection, q: &LogQuery) -> Result<Vec<LogEntry>> {
                                             JOIN contact c ON c.id = p.contact_id WHERE p.id = a.entity_id)
                   WHEN 'time_entry' THEN (SELECT m.title FROM time_entry e JOIN matter m ON m.id = e.matter_id
                                           WHERE e.id = a.entity_id)
+                  WHEN 'conflict_check' THEN (SELECT k.subject FROM conflict_check k WHERE k.id = a.entity_id)
                 END
          FROM audit_event a
          LEFT JOIN user_profile u ON u.id = a.actor

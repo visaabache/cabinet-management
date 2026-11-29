@@ -12,7 +12,7 @@ const fields: Record<Lang, Dict> = {
     practice_area: "المجال", court: "المحكمة", court_file_no: "رقم الملف بالمحكمة", status: "الحالة",
     lead_lawyer: "المحامي المكلف", opened_on: "تاريخ الفتح", closed_on: "تاريخ الإغلاق", matter_id: "الملف",
     contact_id: "الشخص", role: "الصفة", due_on: "تاريخ الاستحقاق", assignee: "المكلف", work_date: "التاريخ",
-    minutes: "المدة (بالدقائق)", description: "الوصف",
+    minutes: "المدة (بالدقائق)", description: "الوصف", subject: "موضوع الفحص", decision: "القرار", decision_note: "التعليل", parties: "الأطراف",
   },
   fr: {
     kind: "Type", name_ar: "Nom en arabe", name_latin: "Nom en lettres latines", id_type: "Type de pièce",
@@ -21,7 +21,7 @@ const fields: Record<Lang, Dict> = {
     practice_area: "Domaine", court: "Juridiction", court_file_no: "N° de dossier au tribunal", status: "Statut",
     lead_lawyer: "Avocat responsable", opened_on: "Date d'ouverture", closed_on: "Date de clôture", matter_id: "Dossier",
     contact_id: "Personne", role: "Qualité", due_on: "Échéance", assignee: "Responsable", work_date: "Date",
-    minutes: "Durée (minutes)", description: "Description",
+    minutes: "Durée (minutes)", description: "Description", subject: "Objet de la vérification", decision: "Décision", decision_note: "Motif", parties: "Parties",
   },
 };
 
@@ -52,12 +52,12 @@ const validation: Record<Lang, Dict> = {
   ar: {
     required: "هذه الخانة إجبارية.", invalid: "القيمة غير صحيحة.", invalid_choice: "اختيار غير صالح.", invalid_date: "تاريخ غير صحيح.",
     too_long: "النص طويل جداً.", out_of_range: "القيمة خارج الحدود المسموحة.", not_found: "العنصر المختار غير موجود.",
-    duplicate: "هذا الشخص مضاف بنفس الصفة.", before_opened: "تاريخ الإغلاق قبل تاريخ الفتح.", unknown_field: "خانة غير معروفة.",
+    duplicate: "هذا الشخص مضاف بنفس الصفة.", protected: "لا يمكن تعديل أو حذف هذا السجل.", before_opened: "تاريخ الإغلاق قبل تاريخ الفتح.", unknown_field: "خانة غير معروفة.",
   },
   fr: {
     required: "Champ obligatoire.", invalid: "Valeur invalide.", invalid_choice: "Choix invalide.", invalid_date: "Date invalide.",
     too_long: "Texte trop long.", out_of_range: "Valeur hors limites.", not_found: "Élément introuvable.",
-    duplicate: "Cette personne est déjà ajoutée avec cette qualité.", before_opened: "Clôture antérieure à l'ouverture.", unknown_field: "Champ inconnu.",
+    duplicate: "Cette personne est déjà ajoutée avec cette qualité.", protected: "Cet enregistrement ne peut être ni modifié ni supprimé.", before_opened: "Clôture antérieure à l'ouverture.", unknown_field: "Champ inconnu.",
   },
 };
 

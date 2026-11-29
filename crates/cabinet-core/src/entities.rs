@@ -23,6 +23,8 @@ pub const PRACTICE_AREAS: &[&str] = &[
 pub enum Kind {
     Text { max: usize },
     LongText,
+    /// JSON written by the app itself (e.g. a conflict check's results), stored as text.
+    Json { max: usize },
     Int { min: i64, max: i64 },
     Bool,
     Date,
@@ -160,6 +162,22 @@ pub const ENTITIES: &[Entity] = &[
         children: &[],
         blocked_by: &[],
     },
+    Entity {
+        name: "conflict_check",
+        fields: &[
+            search(req("subject", T)),
+            req("parties", Kind::Json { max: 20_000 }),
+            req("results", Kind::Json { max: 2_000_000 }),
+            dflt(req("hit_count", Kind::Int { min: 0, max: 1_000_000 }), "0"),
+            dflt(req("conflict_count", Kind::Int { min: 0, max: 1_000_000 }), "0"),
+            dflt(req("decision", Kind::Choice { options: &["pending", "clear", "proceed", "declined"] }), "pending"),
+            f("decision_note", Kind::LongText),
+            f("matter_id", Kind::Ref { entity: "matter" }),
+        ],
+        extra: &[("matter_title", "(SELECT m.title FROM matter m WHERE m.id = conflict_check.matter_id)")],
+        children: &[],
+        blocked_by: &[],
+    },
 ];
 
 pub fn entity(name: &str) -> Result<&'static Entity> {
@@ -217,6 +235,17 @@ fn to_sql(conn: &Connection, field: &Field, v: &Value) -> Result<SqlValue> {
                 return Err(invalid(field.name, "too_long"));
             }
             SqlValue::Text(s.trim().to_string())
+        }
+        Kind::Json { max } => {
+            let text = match v {
+                Value::String(s) => s.clone(),
+                other => other.to_string(),
+            };
+            serde_json::from_str::<Value>(&text).map_err(|_| invalid(field.name, "invalid"))?;
+            if text.len() > max {
+                return Err(invalid(field.name, "too_long"));
+            }
+            SqlValue::Text(text)
         }
         Kind::Int { min, max } => {
             let n = v.as_i64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))

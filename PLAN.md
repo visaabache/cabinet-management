@@ -115,11 +115,17 @@ shell, CI, Windows installer.
 - [ ] Signed automatic updates; Windows code signing before the first sale.
 
 ### M2. Conflict-of-interest check
-- [ ] Matches across names, aliases and identifiers; fuzzy matching in Arabic and Latin
-      script (normalisation, transliteration, phonetic keys).
-- [ ] Each check stored with its index version and decision.
-- [ ] Check blocked when the index checksum fails; re-run after sync with alerts on new hits.
-- [ ] Tested against a fixture of known name variants.
+- [x] Every party compared with all live contacts: same identity number, or a similar
+      name in Arabic or Latin script (phonetic skeleton shared by both scripts, small
+      spelling differences, any word order; companies also on part of their name).
+- [x] Role clashes flagged as conflicts: prospective client already an adverse party,
+      prospective adverse party already a client.
+- [x] Each check kept with its parties, results and the lawyer's decision (clear,
+      proceed with written consent, declined); checks cannot be edited or deleted,
+      decisions are audited and "proceed" or clearing a flagged check needs a reason.
+- Decision: no separate index; the contact list is scanned on each check, so there is
+  no index to go stale or checksum to verify. Revisit if a firm passes ~100k contacts.
+- [ ] Re-run after sync with alerts on new hits (with M9).
 
 ### M3. Time and billing
 - [ ] Timers survive restarts; rates resolved matter > client > user; billing increments.
