@@ -156,7 +156,7 @@ function shrinkImage(file: File): Promise<string> {
 export function licenseText(t: Strings, s: LicenseStatus): string {
   switch (s.state) {
     case "trial": return fmt(t.lic_trial, { d: s.days_left });
-    case "active": return fmt(t.lic_active, { d: s.days_left, date: s.license.expires });
+    case "active": return fmt(t.lic_active, { d: s.days_left, date: `\u2066${s.license.expires}\u2069` }); // keep the date left-to-right inside Arabic text
     case "grace": return fmt(t.lic_grace, { d: s.days_left });
     case "expired": return t.lic_expired;
     case "clock_problem": return t.lic_clock;
