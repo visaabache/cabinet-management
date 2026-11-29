@@ -83,7 +83,7 @@ export function Dashboard({ go, openMatter, userName }: { go: Go; openMatter: (i
         <section>
           <div className="mb-4 flex items-baseline justify-between border-b border-navy/80 pb-2">
             <h2 className="sheet-title">{w.agenda}</h2>
-            <button type="button" className="text-[13.5px] font-semibold text-muted hover:text-navy" onClick={() => go("calendar")}>{w.all} ←</button>
+            <button type="button" className="text-[13.5px] font-semibold text-muted hover:text-navy" onClick={() => go("calendar")}>{w.all} {lang === "ar" ? "←" : "→"}</button>
           </div>
           {missed.length > 0 && (
             <div className="mb-6">
@@ -117,7 +117,7 @@ export function Dashboard({ go, openMatter, userName }: { go: Go; openMatter: (i
           <section>
             <div className="mb-1 flex items-baseline justify-between border-b border-navy/80 pb-2">
               <h2 className="sheet-title">{w.due}</h2>
-              <button type="button" className="text-[13.5px] font-semibold text-muted hover:text-navy" onClick={() => go("tasks")}>{w.all} ←</button>
+              <button type="button" className="text-[13.5px] font-semibold text-muted hover:text-navy" onClick={() => go("tasks")}>{w.all} {lang === "ar" ? "←" : "→"}</button>
             </div>
             {tasks.length === 0 && <p className="py-4 text-[14px] text-muted">{w.no_tasks}</p>}
             <ul>
