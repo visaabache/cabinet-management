@@ -1,0 +1,19 @@
+[package]
+name = "cabinet-app"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Cabinet Abache & Sadik management system"
+
+[lib]
+name = "cabinet_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = "2.7.6"
+
+[dependencies]
+cabinet-core = { path = "../crates/cabinet-core" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tauri = "2.12.7"

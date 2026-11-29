@@ -1,0 +1,159 @@
+//! Offline core of the cabinet management system: key vault, encrypted database,
+//! migrations and audit log. No UI code lives here; the Tauri app calls this crate.
+
+pub mod audit;
+pub mod db;
+pub mod error;
+pub mod vault;
+
+use rusqlite::Connection;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub use error::{Error, Result};
+pub use vault::{KdfParams, RecoveryKey, VaultFile};
+
+const VAULT_FILE: &str = "vault.json";
+const DB_FILE: &str = "cabinet.db";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VaultStatus {
+    /// First run: nothing has been set up in this folder.
+    NotCreated,
+    /// A vault exists and must be unlocked.
+    Locked,
+}
+
+/// Where the vault and database live (the app passes its data directory).
+#[derive(Clone, Debug)]
+pub struct DataDir(PathBuf);
+
+impl DataDir {
+    pub fn new(dir: impl Into<PathBuf>) -> DataDir {
+        DataDir(dir.into())
+    }
+    pub fn vault_path(&self) -> PathBuf {
+        self.0.join(VAULT_FILE)
+    }
+    pub fn db_path(&self) -> PathBuf {
+        self.0.join(DB_FILE)
+    }
+    pub fn status(&self) -> VaultStatus {
+        if self.vault_path().exists() {
+            VaultStatus::Locked
+        } else {
+            VaultStatus::NotCreated
+        }
+    }
+}
+
+/// An unlocked database. Dropping it closes the connection (locks the app).
+pub struct Session {
+    pub conn: Connection,
+    pub device_id: String,
+    vault: VaultFile,
+    dir: DataDir,
+}
+
+pub fn now_ms() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+/// First run: creates the vault and the encrypted database. Returns the session and the
+/// recovery key, which must be shown to the user exactly once.
+pub fn create(dir: &DataDir, password: &str, device_name: &str, kdf: KdfParams) -> Result<(Session, RecoveryKey)> {
+    if dir.vault_path().exists() || dir.db_path().exists() {
+        return Err(Error::VaultExists);
+    }
+    std::fs::create_dir_all(&dir.0)?;
+    let (vault, dek, recovery) = VaultFile::create(password, kdf)?;
+    let result = create_database(dir, vault, &dek, device_name);
+    if result.is_err() {
+        // Do not leave a half-created database behind: it would block a retry.
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", dir.db_path().display()));
+        }
+    }
+    result.map(|session| (session, recovery))
+}
+
+fn create_database(dir: &DataDir, vault: VaultFile, dek: &vault::Dek, device_name: &str) -> Result<Session> {
+    let mut conn = db::open_encrypted(&dir.db_path(), dek)?;
+    db::migrate(&mut conn)?;
+    let device_id = uuid::Uuid::now_v7().to_string();
+    let now = now_ms();
+    {
+        let tx = conn.transaction()?;
+        tx.execute("INSERT INTO device (id, name, created_at) VALUES (?1, ?2, ?3)", (&device_id, device_name, now))?;
+        tx.execute("INSERT INTO app_meta (key, value) VALUES ('device_id', ?1), ('db_id', ?2)", (&device_id, &vault.db_id))?;
+        audit::append(&tx, &device_id, now, audit::NewEvent {
+            actor: "local-admin",
+            action: "vault.created",
+            entity: Some("device"),
+            entity_id: Some(&device_id),
+            payload: Some(&serde_json::json!({ "device_name": device_name })),
+        })?;
+        tx.commit()?;
+    }
+    // Save the vault only once the database exists, so a failure leaves no vault
+    // pointing at a missing database.
+    vault.save(&dir.vault_path())?;
+    Ok(Session { conn, device_id, vault, dir: dir.clone() })
+}
+
+pub fn unlock(dir: &DataDir, password: &str) -> Result<Session> {
+    let vault = VaultFile::load(&dir.vault_path())?;
+    let dek = vault.unlock_with_password(password)?;
+    let session = open_session(dir, vault, &dek)?;
+    session.audit("local-user", "session.unlocked", None)?;
+    Ok(session)
+}
+
+/// Unlocks with the recovery key and sets a new password in the same step.
+pub fn recover(dir: &DataDir, recovery_key: &str, new_password: &str) -> Result<Session> {
+    let mut vault = VaultFile::load(&dir.vault_path())?;
+    let dek = vault.unlock_with_recovery(recovery_key)?;
+    vault.set_password(&dek, new_password)?;
+    let session = open_session(dir, vault, &dek)?;
+    session.vault.save(&dir.vault_path())?;
+    session.audit("local-user", "vault.recovered", None)?;
+    Ok(session)
+}
+
+fn open_session(dir: &DataDir, vault: VaultFile, dek: &vault::Dek) -> Result<Session> {
+    let mut conn = db::open_encrypted(&dir.db_path(), dek)?;
+    db::migrate(&mut conn)?;
+    let db_id: String = conn.query_row("SELECT value FROM app_meta WHERE key = 'db_id'", [], |r| r.get(0))?;
+    if db_id != vault.db_id {
+        return Err(Error::CorruptVault("vault does not belong to this database".into()));
+    }
+    let device_id: String = conn.query_row("SELECT value FROM app_meta WHERE key = 'device_id'", [], |r| r.get(0))?;
+    Ok(Session { conn, device_id, vault, dir: dir.clone() })
+}
+
+impl Session {
+    pub fn change_password(&mut self, current: &str, new_password: &str) -> Result<()> {
+        let dek = self.vault.unlock_with_password(current)?;
+        let mut vault = self.vault.clone();
+        vault.set_password(&dek, new_password)?;
+        vault.save(&self.dir.vault_path())?;
+        self.vault = vault;
+        self.audit("local-user", "vault.password_changed", None)?;
+        Ok(())
+    }
+
+    pub fn audit(&self, actor: &str, action: &str, payload: Option<&serde_json::Value>) -> Result<audit::AuditEvent> {
+        audit::append(&self.conn, &self.device_id, now_ms(), audit::NewEvent {
+            actor, action, entity: None, entity_id: None, payload,
+        })
+    }
+
+    pub fn verify_audit(&self) -> Result<audit::VerifyReport> {
+        audit::verify(&self.conn)
+    }
+
+    pub fn data_dir(&self) -> &Path {
+        &self.dir.0
+    }
+}

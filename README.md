@@ -1,0 +1,42 @@
+# Cabinet Management — مكتب عباش وصديق
+
+Offline-first desktop application to manage the firm's clients, matters, hearings,
+deadlines, documents and fees. It works with no internet connection; all data on the
+computer is encrypted.
+
+- **Plan, data model, milestones:** [PLAN.md](PLAN.md)
+- **Architecture decisions:** [docs/adr](docs/adr)
+
+## Status
+
+**M0 — Foundations** (in progress): encrypted database, password and recovery key,
+tamper-evident audit log, Arabic interface shell.
+
+## Stack (all free and open source — see ADR-0006)
+
+- Tauri 2 (Rust) desktop shell
+- React + TypeScript + Tailwind CSS interface (Arabic RTL, French)
+- SQLite with SQLCipher (AES-256) for local storage
+
+## Repository layout
+
+```
+crates/cabinet-core   Rust core: key vault, encrypted database, migrations, audit log (no UI)
+src-tauri     Tauri app: thin command layer over the core
+ui            React interface
+docs/adr      Architecture decision records
+```
+
+## Development
+
+Requirements: Rust (stable), Node.js 20+, and on Linux the Tauri system packages
+(`libwebkit2gtk-4.1-dev`, `librsvg2-dev`, `libxdo-dev`, `libssl-dev`).
+
+```bash
+npm install            # installs UI and Tauri CLI
+cargo test -p cabinet-core   # core tests (encryption, vault, audit chain)
+npm run tauri dev      # run the app
+npm run tauri build    # build the installer for the current OS
+```
+
+Windows installers are built by GitHub Actions (see `.github/workflows`).
