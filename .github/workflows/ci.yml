@@ -34,8 +34,8 @@ jobs:
       - run: npm ci
       - name: Typecheck and build the interface
         run: npm run build
-      - name: Core tests (encryption, vault, audit chain)
-        run: cargo test -p cabinet-core
+      - name: Tests (core and app)
+        run: cargo test --workspace
       - name: Build the desktop app
         run: cargo build -p cabinet-app
 

@@ -8,12 +8,14 @@ function AuthLayout({ title, intro, children }: { title: string; intro: string; 
   const { t, toggleLang } = useI18n();
   return (
     <div className="grid min-h-full place-items-center overflow-y-auto bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(176,141,87,.18),transparent_60%)] p-6">
-      <div className="w-full max-w-[440px] rounded-[20px] border border-line bg-white px-8 py-6 shadow-[0_18px_50px_-18px_rgba(14,27,44,.35)]">
+      <div className="w-full max-w-[520px] rounded-[20px] border border-line bg-white px-8 py-6 shadow-[0_18px_50px_-18px_rgba(14,27,44,.35)]">
         <div className="-mt-2 mb-2 flex justify-end">
           <button type="button" className="btn-ghost h-8 px-3 text-sm" onClick={toggleLang}>{t.lang_switch}</button>
         </div>
-        <img src="/logo-full.png" alt={t.app_name} className="mx-auto mb-4 h-24 w-auto" />
-        <p className="sr-only">{t.app_sub}</p>
+        <div className="mb-5 flex items-center justify-center gap-3">
+          <img src="/mizan-mark.svg" alt="" className="h-14 w-14" />
+          <div><b className="block text-2xl leading-tight">{t.app_name}</b><small className="text-slate-500">{t.app_sub}</small></div>
+        </div>
         <h1 className="mb-1 text-xl font-bold">{title}</h1>
         <p className="mb-6 text-slate-600">{intro}</p>
         {children}
@@ -63,6 +65,7 @@ function PasswordField({ id, label, value, onChange, hint, autoFocus, showStreng
 
 export function Setup({ onCreated }: { onCreated: (recoveryKey: string) => void }) {
   const { t, errorText } = useI18n();
+  const [firm, setFirm] = useState("");
   const [owner, setOwner] = useState("");
   const [device, setDevice] = useState("");
   const [pw, setPw] = useState("");
@@ -72,10 +75,15 @@ export function Setup({ onCreated }: { onCreated: (recoveryKey: string) => void 
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (!firm.trim()) return setError(`${t.firm_name}: ${t.err_validation}`);
     if (pw.length < MIN_PASSWORD) return setError(t.err_weak_password);
     if (pw !== pw2) return setError(t.passwords_differ);
     setBusy(true); setError("");
-    try { onCreated(await api.createVault(pw, device, owner)); }
+    try {
+      const key = await api.createVault(pw, device, owner);
+      await api.setFirmProfile(firm, null);
+      onCreated(key);
+    }
     catch (err) { setError(errorText(asUiError(err))); setBusy(false); }
   }
 
@@ -83,14 +91,20 @@ export function Setup({ onCreated }: { onCreated: (recoveryKey: string) => void 
     <AuthLayout title={t.setup_title} intro={t.setup_intro}>
       <form onSubmit={submit} noValidate>
         <div className="mb-4">
-          <label className="label" htmlFor="owner">{t.owner_name}</label>
-          <input id="owner" className="field" value={owner} onChange={(e) => setOwner(e.target.value)} maxLength={80} autoFocus />
-          <p className="hint">{t.owner_name_hint}</p>
+          <label className="label" htmlFor="firm">{t.firm_name}</label>
+          <input id="firm" className="field" value={firm} onChange={(e) => setFirm(e.target.value)} maxLength={120} autoFocus />
+          <p className="hint">{t.firm_name_hint}</p>
         </div>
-        <div className="mb-4">
-          <label className="label" htmlFor="device">{t.device_name}</label>
-          <input id="device" className="field" value={device} onChange={(e) => setDevice(e.target.value)} maxLength={60} />
-          <p className="hint">{t.device_name_hint}</p>
+        <div className="mb-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="label" htmlFor="owner">{t.owner_name}</label>
+            <input id="owner" className="field" value={owner} onChange={(e) => setOwner(e.target.value)} maxLength={80} />
+          </div>
+          <div>
+            <label className="label" htmlFor="device">{t.device_name}</label>
+            <input id="device" className="field" value={device} onChange={(e) => setDevice(e.target.value)} maxLength={60} />
+          </div>
+          <p className="hint sm:col-span-2 -mt-2">{t.owner_name_hint} {t.device_name_hint}</p>
         </div>
         <PasswordField id="pw" label={t.password} value={pw} onChange={setPw} hint={t.password_hint} showStrength />
         <PasswordField id="pw2" label={t.password_confirm} value={pw2} onChange={setPw2} />

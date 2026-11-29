@@ -51,6 +51,15 @@ impl DataDir {
     }
 }
 
+/// Largest logo accepted, as a data URL (about 220 KB of image).
+pub const MAX_LOGO_BYTES: usize = 300_000;
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct FirmProfile {
+    pub name: String,
+    pub logo: Option<String>,
+}
+
 /// An unlocked database. Dropping it closes the connection (locks the app).
 pub struct Session {
     pub conn: Connection,
@@ -189,6 +198,57 @@ impl Session {
 
     pub fn list(&self, entity: &str, query: &entities::ListQuery) -> Result<Vec<serde_json::Map<String, serde_json::Value>>> {
         entities::list(&self.conn, entity, query)
+    }
+
+    /// The firm's name and logo, shown inside the app (ADR-0007).
+    pub fn firm_profile(&self) -> Result<FirmProfile> {
+        let get = |key: &str| -> Result<Option<String>> {
+            Ok(self.conn.query_row("SELECT value FROM app_meta WHERE key = ?1", [key], |r| r.get(0)).optional()?)
+        };
+        Ok(FirmProfile { name: get("firm_name")?.unwrap_or_default(), logo: get("firm_logo")? })
+    }
+
+    /// Updates the firm profile. The logo is a small PNG, JPEG or WebP image as a data URL.
+    pub fn set_firm_profile(&mut self, name: &str, logo: Option<&str>) -> Result<FirmProfile> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(Error::Validation { field: "firm_name".into(), code: "required" });
+        }
+        if name.chars().count() > 120 {
+            return Err(Error::Validation { field: "firm_name".into(), code: "too_long" });
+        }
+        if let Some(logo) = logo {
+            let ok_type = ["data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,"]
+                .iter()
+                .any(|p| logo.starts_with(p));
+            if !ok_type {
+                return Err(Error::Validation { field: "firm_logo".into(), code: "invalid" });
+            }
+            if logo.len() > MAX_LOGO_BYTES {
+                return Err(Error::Validation { field: "firm_logo".into(), code: "too_long" });
+            }
+        }
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "INSERT INTO app_meta (key, value) VALUES ('firm_name', ?1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            [name],
+        )?;
+        match logo {
+            Some(l) => tx.execute(
+                "INSERT INTO app_meta (key, value) VALUES ('firm_logo', ?1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                [l],
+            )?,
+            None => tx.execute("DELETE FROM app_meta WHERE key = 'firm_logo'", [])?,
+        };
+        audit::append(&tx, &self.device_id, now_ms(), audit::NewEvent {
+            actor: &self.user_id,
+            action: "firm.profile_updated",
+            entity: None,
+            entity_id: None,
+            payload: Some(&serde_json::json!({ "name": name, "logo_bytes": logo.map(str::len) })),
+        })?;
+        tx.commit()?;
+        self.firm_profile()
     }
 
     /// Activity log: who changed what, when, on which computer.

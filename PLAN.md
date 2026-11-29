@@ -1,8 +1,10 @@
-# Plan — Cabinet Abache & Sadik management system
+# Plan — Mizan / ميزان
 
-Offline-first desktop application for a Moroccan law firm. Architecture decisions are in
+Offline-first practice-management software for Moroccan lawyers, sold as a yearly
+subscription to solo lawyers and firms (ADR-0007). Cabinet Abache & Sadik (4 users,
+office server) is the first customer. Architecture decisions are in
 [`docs/adr`](docs/adr). This file holds the data model, the phased task list with
-acceptance criteria, the risks, and the decisions still waiting for the firm.
+acceptance criteria, the risks, and the open decisions.
 
 ## Data model (ER outline)
 
@@ -98,6 +100,19 @@ shell, CI, Windows installer.
 - Each installation has one owner (named at setup), recorded as the actor of every change.
   Per-person logins on shared computers come with M10 user accounts if needed.
 
+### P1. Product: Mizan branding and firm profile
+- [x] App named Mizan; the firm's name entered at setup, its logo in Settings, shown in the app.
+- [x] Data from installations made before the rename moves to the new folder automatically.
+
+### P2. Offline licence
+- [ ] Ed25519-signed licence verified offline; vendor tool issues licences; private key never in the repository.
+- [ ] 30-day trial; expired licence = read-only (records readable and exportable, no changes).
+- [ ] Clock set backwards is detected.
+
+### P3. Editions and updates (with M9)
+- [ ] Setup offers Solo, Office server, Join a firm; seats enforced by the office server.
+- [ ] Signed automatic updates; Windows code signing before the first sale.
+
 ### M2. Conflict-of-interest check
 - [ ] Matches across names, aliases and identifiers; fuzzy matching in Arabic and Latin
       script (normalisation, transliteration, phonetic keys).
@@ -154,6 +169,7 @@ shell, CI, Windows installer.
 | 3 | Offline money conflicts | Provisional entries, server validation, rejection not merge, review queue, period close |
 | 4 | Lost key = lost data | Printed recovery key, encrypted backups, restore tested in CI and quarterly |
 | 5 | Sync bugs causing divergence | Server-authoritative, idempotent ops, per-table checksums, multi-device simulation, in-app sync diagnostic |
+| 6 | Selling software that holds client files: support, updates, liability | Read-only instead of lock-out on expiry; tested migrations before each release; signed updates; written terms of sale and support |
 
 ## Decisions
 

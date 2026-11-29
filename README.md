@@ -1,8 +1,9 @@
-# Cabinet Management — مكتب عباش وصديق
+# Mizan — ميزان
 
-Offline-first desktop application to manage the firm's clients, matters, hearings,
-deadlines, documents and fees. It works with no internet connection; all data on the
-computer is encrypted.
+Offline-first practice-management software for Moroccan lawyers and law firms:
+clients, matters, hearings, deadlines, documents and fees. It works with no internet
+connection; all data on the computer is encrypted. Sold as a yearly subscription
+(ADR-0007); Cabinet Abache & Sadik is the first customer.
 
 - **Plan, data model, milestones:** [PLAN.md](PLAN.md)
 - **Architecture decisions:** [docs/adr](docs/adr)

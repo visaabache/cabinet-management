@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { api, asUiError, type VerifyReport } from "../api";
+import { api, asUiError, type FirmProfile, type VerifyReport } from "../api";
 import { useI18n } from "../App";
 import { fmt, type Strings } from "../i18n";
 import { ActivityLog } from "./Activity";
@@ -38,6 +38,8 @@ export function Shell({ onLock }: { onLock: () => void }) {
   const [page, setPage] = useState<Page>("dashboard");
   const [matterId, setMatterId] = useState<string | null>(null);
   const [userName, setUserName] = useState("");
+  const [firm, setFirm] = useState<FirmProfile>({ name: "", logo: null });
+  useEffect(() => { api.firmProfile().then(setFirm).catch(() => {}); }, []);
   useEffect(() => { api.status().then((s) => setUserName(s.user_name ?? "")); }, []);
   const go = (p: Page) => { setPage(p); setMatterId(null); };
   const openMatter = (id: string) => { setPage("matters"); setMatterId(id); };
@@ -57,8 +59,8 @@ export function Shell({ onLock }: { onLock: () => void }) {
     <div className="grid h-full grid-cols-[250px_1fr]">
       <aside className="flex h-full flex-col bg-navy px-3.5 py-5 text-[#c9d2de]">
         <div className="flex items-center gap-2.5 px-2 pb-6 text-white">
-          <img src="/logo-mark.png" alt="" className="h-9 w-auto" />
-          <div><b className="block leading-tight">{t.app_name}</b><small className="text-brass-2">{t.app_sub}</small></div>
+          <img src={firm.logo ?? "/mizan-mark.svg"} alt="" className="h-10 w-10 flex-none rounded-lg bg-white/5 object-contain" />
+          <div className="min-w-0"><b className="line-clamp-2 leading-tight" title={firm.name}>{firm.name || t.app_name}</b><small className="text-brass-2">{firm.name ? t.app_name : t.app_sub}</small></div>
         </div>
         <nav className="flex flex-col gap-0.5">
           {navItem("dashboard", t.nav_dashboard, { active: page === "dashboard", onClick: () => go("dashboard") })}
@@ -81,7 +83,7 @@ export function Shell({ onLock }: { onLock: () => void }) {
         {page === "matters" && <Matters openId={matterId} onOpen={setMatterId} />}
         {page === "tasks" && <AllTasks />}
         {page === "activity" && <ActivityLog />}
-        {page === "settings" && <Settings />}
+        {page === "settings" && <Settings firm={firm} onFirmChange={setFirm} />}
       </main>
     </div>
   );
@@ -121,7 +123,67 @@ function Dashboard({ go }: { go: (p: Page) => void }) {
   );
 }
 
-function Settings() {
+/** Shrinks an image file to at most 256 px and returns it as a PNG data URL. */
+function shrinkImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 256 / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(img.src);
+      resolve(canvas.toDataURL("image/png"));
+    };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+function FirmCard({ firm, onFirmChange }: { firm: FirmProfile; onFirmChange: (f: FirmProfile) => void }) {
+  const { t, errorText } = useI18n();
+  const [name, setName] = useState(firm.name);
+  const [logo, setLogo] = useState<string | null>(firm.logo);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => { setName(firm.name); setLogo(firm.logo); }, [firm]);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    try { onFirmChange(await api.setFirmProfile(name, logo)); setMsg({ ok: true, text: t.saved }); }
+    catch (err) { setMsg({ ok: false, text: errorText(asUiError(err)) }); }
+  }
+
+  return (
+    <section className="card lg:col-span-2">
+      <h2 className="mb-5 text-lg font-bold">{t.firm_profile}</h2>
+      <form onSubmit={save} className="grid gap-6 sm:grid-cols-[1fr_auto]">
+        <div>
+          <label className="label" htmlFor="firm-name">{t.firm_name}</label>
+          <input id="firm-name" className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
+          <p className="hint mb-4">{t.firm_name_hint}</p>
+          {msg && <p className={`mb-4 rounded-[10px] px-3 py-2 text-sm ${msg.ok ? "bg-green-50 text-green-800" : "error"}`} role="status">{msg.text}</p>}
+          <button className="btn-dark">{t.save}</button>
+        </div>
+        <div className="text-center">
+          <span className="label">{t.firm_logo}</span>
+          <div className="mx-auto mb-3 grid h-28 w-28 place-items-center overflow-hidden rounded-xl border border-line bg-paper">
+            {logo ? <img src={logo} alt="" className="max-h-full max-w-full object-contain" /> : <img src="/mizan-mark.svg" alt="" className="h-14 w-14 opacity-40" />}
+          </div>
+          <label className="btn-outline h-9 cursor-pointer text-sm">
+            {t.logo_choose}
+            <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only"
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) shrinkImage(f).then(setLogo); e.target.value = ""; }} />
+          </label>
+          {logo && <button type="button" className="btn-ghost mt-1 block w-full text-sm text-slate-600" onClick={() => setLogo(null)}>{t.logo_remove}</button>}
+          <p className="hint">{t.logo_hint}</p>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function Settings({ firm, onFirmChange }: { firm: FirmProfile; onFirmChange: (f: FirmProfile) => void }) {
   const { t, errorText } = useI18n();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -141,6 +203,7 @@ function Settings() {
     <>
       <Header title={t.nav_settings} />
       <div className="grid max-w-5xl gap-6 p-8 lg:grid-cols-2">
+        <FirmCard firm={firm} onFirmChange={onFirmChange} />
         <section className="card">
           <h2 className="mb-1 text-lg font-bold">{t.change_password}</h2>
           <p className="mb-5 text-sm text-slate-500">{t.auto_lock}</p>

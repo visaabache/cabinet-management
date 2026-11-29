@@ -4,8 +4,8 @@
 export type Lang = "ar" | "fr";
 
 const ar = {
-  app_name: "عباش وصديق",
-  app_sub: "نظام تدبير المكتب",
+  app_name: "ميزان",
+  app_sub: "تدبير مكتب المحاماة",
   lang_switch: "Français",
   // setup
   setup_title: "إعداد المكتب على هذا الجهاز",
@@ -72,6 +72,14 @@ const ar = {
   audit_bad: "تم اكتشاف خلل في السجل عند العملية رقم {seq}: {reason}",
   auto_lock: "يُقفل البرنامج تلقائياً بعد 15 دقيقة دون استعمال.",
   // records
+  firm_name: "اسم المكتب",
+  firm_name_hint: "كما يظهر في وثائقكم، مثلاً: مكتب الأستاذ فلان للمحاماة.",
+  firm_profile: "معلومات المكتب",
+  firm_logo: "شعار المكتب",
+  logo_choose: "اختيار صورة",
+  logo_remove: "حذف الشعار",
+  logo_hint: "صورة PNG أو JPG. تُصغَّر تلقائياً.",
+  saved: "تم الحفظ.",
   owner_name: "اسمكم الكامل",
   owner_name_hint: "يظهر في سجل العمليات بجانب كل تعديل تقومون به.",
   add: "إضافة",
@@ -129,8 +137,8 @@ const ar = {
 };
 
 const fr: typeof ar = {
-  app_name: "Abache & Sadik",
-  app_sub: "Gestion du cabinet",
+  app_name: "Mizan",
+  app_sub: "Gestion de cabinet d'avocats",
   lang_switch: "العربية",
   setup_title: "Configurer le cabinet sur cet ordinateur",
   setup_intro: "Toutes les données restent sur cet ordinateur, chiffrées. Choisissez un mot de passe solide.",
@@ -190,6 +198,14 @@ const fr: typeof ar = {
   audit_ok: "Journal intègre : {events} opérations sur {devices} appareil(s).",
   audit_bad: "Altération détectée à l'opération n° {seq} : {reason}",
   auto_lock: "Verrouillage automatique après 15 minutes d'inactivité.",
+  firm_name: "Nom du cabinet",
+  firm_name_hint: "Tel qu'il figure sur vos documents, ex. : Cabinet Me X, avocat.",
+  firm_profile: "Cabinet",
+  firm_logo: "Logo du cabinet",
+  logo_choose: "Choisir une image",
+  logo_remove: "Retirer le logo",
+  logo_hint: "Image PNG ou JPG, réduite automatiquement.",
+  saved: "Enregistré.",
   owner_name: "Votre nom complet",
   owner_name_hint: "Affiché dans le journal à côté de chacune de vos modifications.",
   add: "Ajouter",

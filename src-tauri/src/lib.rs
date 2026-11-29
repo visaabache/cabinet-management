@@ -140,6 +140,37 @@ async fn change_password(state: State<'_, AppState>, current: String, new_passwo
 }
 
 #[tauri::command]
+fn firm_profile(state: State<AppState>) -> Result<cabinet_core::FirmProfile, UiError> {
+    with_session(&state, |s| s.firm_profile())
+}
+
+#[tauri::command]
+fn set_firm_profile(state: State<AppState>, name: String, logo: Option<String>) -> Result<cabinet_core::FirmProfile, UiError> {
+    with_session(&state, |s| s.set_firm_profile(&name, logo.as_deref()))
+}
+
+/// The product was first released as "Cabinet Abache et Sadik" with another app
+/// identifier, so its data lives in another folder. Move it once to the new folder.
+fn move_data_from_old_identifier(new_dir: &std::path::Path) {
+    const OLD_IDENTIFIER: &str = "ma.cabinetabache-sadik.management";
+    let Some(parent) = new_dir.parent() else { return };
+    let old_dir = parent.join(OLD_IDENTIFIER);
+    if old_dir.join("vault.json").exists() && !new_dir.join("vault.json").exists() {
+        if new_dir.exists() {
+            // Only an empty folder (e.g. web view cache) can be replaced.
+            if std::fs::read_dir(new_dir).map(|mut d| d.next().is_some()).unwrap_or(true) {
+                let _ = std::fs::rename(new_dir, parent.join(format!("{}.before-move", new_dir.file_name().unwrap_or_default().to_string_lossy())));
+            } else {
+                let _ = std::fs::remove_dir(new_dir);
+            }
+        }
+        if let Err(e) = std::fs::rename(&old_dir, new_dir) {
+            eprintln!("could not move data from {}: {e}", old_dir.display());
+        }
+    }
+}
+
+#[tauri::command]
 fn activity_log(state: State<AppState>, query: cabinet_core::audit::LogQuery) -> Result<Vec<cabinet_core::audit::LogEntry>, UiError> {
     with_session(&state, |s| s.activity(&query))
 }
@@ -194,13 +225,64 @@ pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             let dir = app.path().app_data_dir().expect("app data directory");
+            move_data_from_old_identifier(&dir);
             app.manage(AppState { dir: DataDir::new(dir), session: Mutex::new(None), failures: Mutex::new((0, None)) });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            status, create_vault, unlock, recover, lock, change_password, verify_audit, activity_log,
+            status, create_vault, unlock, recover, lock, change_password, verify_audit, activity_log, firm_profile, set_firm_profile,
             schema, record_list, record_get, record_create, record_update, record_delete
         ])
         .run(tauri::generate_context!())
         .expect("error while running the application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::move_data_from_old_identifier;
+
+    #[test]
+    fn data_moves_from_the_old_folder_once() {
+        let root = tempfile::tempdir().unwrap();
+        let old = root.path().join("ma.cabinetabache-sadik.management");
+        let new = root.path().join("ma.mizan.app");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("vault.json"), "{}").unwrap();
+        std::fs::write(old.join("cabinet.db"), "data").unwrap();
+
+        move_data_from_old_identifier(&new);
+        assert_eq!(std::fs::read_to_string(new.join("cabinet.db")).unwrap(), "data");
+        assert!(!old.exists());
+
+        // A second start changes nothing.
+        move_data_from_old_identifier(&new);
+        assert!(new.join("vault.json").exists());
+    }
+
+    #[test]
+    fn existing_new_data_is_never_overwritten() {
+        let root = tempfile::tempdir().unwrap();
+        let old = root.path().join("ma.cabinetabache-sadik.management");
+        let new = root.path().join("ma.mizan.app");
+        for d in [&old, &new] {
+            std::fs::create_dir_all(d).unwrap();
+            std::fs::write(d.join("vault.json"), d.file_name().unwrap().to_string_lossy().as_bytes()).unwrap();
+        }
+        move_data_from_old_identifier(&new);
+        assert_eq!(std::fs::read_to_string(new.join("vault.json")).unwrap(), "ma.mizan.app");
+        assert!(old.join("vault.json").exists(), "old data left in place");
+    }
+
+    #[test]
+    fn a_folder_with_only_cache_is_set_aside() {
+        let root = tempfile::tempdir().unwrap();
+        let old = root.path().join("ma.cabinetabache-sadik.management");
+        let new = root.path().join("ma.mizan.app");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("vault.json"), "{}").unwrap();
+        std::fs::create_dir_all(new.join("WebKitCache")).unwrap();
+        move_data_from_old_identifier(&new);
+        assert!(new.join("vault.json").exists());
+        assert!(root.path().join("ma.mizan.app.before-move").join("WebKitCache").exists());
+    }
 }
