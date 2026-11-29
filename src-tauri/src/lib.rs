@@ -17,6 +17,14 @@ struct AppState {
     dir: DataDir,
     session: Mutex<Option<Session>>,
     failures: Mutex<(u32, Option<Instant>)>,
+    /// The office server, when this computer hosts it. Keeps running while the app is
+    /// locked, so the other computers can still sync.
+    office: Mutex<Option<OfficeServer>>,
+}
+
+struct OfficeServer {
+    server: std::sync::Arc<Mutex<cabinet_core::server::Server>>,
+    _net: cabinet_core::net::NetServer,
 }
 
 /// Errors sent to the UI as stable codes; the UI translates them.
@@ -113,6 +121,7 @@ async fn unlock(state: State<'_, AppState>, password: String) -> Result<(), UiEr
     let result = cabinet_core::unlock(&state.dir, &password);
     record_result(&state, !matches!(result, Err(Error::WrongPassword)));
     *state.session.lock().unwrap() = Some(result?);
+    start_office_if_needed(&state);
     Ok(())
 }
 
@@ -122,6 +131,7 @@ async fn recover(state: State<'_, AppState>, recovery_key: String, new_password:
     let result = cabinet_core::recover(&state.dir, &recovery_key, &new_password);
     record_result(&state, !matches!(result, Err(Error::WrongRecoveryKey | Error::InvalidRecoveryKeyFormat)));
     *state.session.lock().unwrap() = Some(result?);
+    start_office_if_needed(&state);
     Ok(())
 }
 
@@ -282,6 +292,153 @@ async fn restore_backup(state: State<'_, AppState>, path: String, password: Stri
     Ok(result?.map(|p| p.to_string_lossy().to_string()))
 }
 
+// ---------------------------------------------------------------- office network (M9)
+
+/// Computers allowed by the licence; none during the trial.
+fn seat_limit(s: &Session) -> Option<u32> {
+    use cabinet_core::license::Status;
+    match s.license_status().ok()? {
+        Status::Active { license, .. } | Status::Grace { license, .. } => Some(license.seats),
+        _ => None,
+    }
+}
+
+fn open_office_server(state: &AppState, s: &mut Session) -> cabinet_core::Result<()> {
+    let mut office = state.office.lock().unwrap();
+    if office.is_none() {
+        let path = state.dir.vault_path().with_file_name("server.db");
+        let server = cabinet_core::server::Server::open(&path, &s.server_db_key()?)?;
+        let server = std::sync::Arc::new(Mutex::new(server));
+        let net = cabinet_core::net::serve(&format!("0.0.0.0:{}", cabinet_core::net::DEFAULT_PORT), server.clone())?;
+        s.link_local_server(&server.lock().unwrap(), net.port)?;
+        *office = Some(OfficeServer { server, _net: net });
+    }
+    if let Some(o) = office.as_ref() {
+        o.server.lock().unwrap().set_seat_limit(seat_limit(s))?;
+    }
+    Ok(())
+}
+
+/// After unlocking on the office computer, its server starts (if not already running).
+fn start_office_if_needed(state: &AppState) {
+    let mut guard = state.session.lock().unwrap();
+    if let Some(s) = guard.as_mut() {
+        if s.office_mode().ok().as_deref() == Some("server") {
+            let _ = open_office_server(state, s);
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct OfficeStatusDto {
+    mode: String,
+    running: bool,
+    port: u16,
+    addresses: Vec<String>,
+    link_hosts: Vec<String>,
+    pending: i64,
+    last_sync_at: Option<i64>,
+    conflicts: Vec<cabinet_core::sync::ConflictInfo>,
+    devices: Vec<cabinet_core::net::DeviceInfo>,
+    /// Every computer this one knows, for naming the source of a conflict.
+    known_devices: Vec<cabinet_core::sync::Person>,
+    seats: Option<u32>,
+}
+
+#[tauri::command]
+fn office_status(state: State<AppState>) -> Result<OfficeStatusDto, UiError> {
+    let devices = match state.office.lock().unwrap().as_ref() {
+        Some(o) => o.server.lock().unwrap().devices()?,
+        None => Vec::new(),
+    };
+    let running = state.office.lock().unwrap().is_some();
+    with_session(&state, |s| {
+        Ok(OfficeStatusDto {
+            mode: s.office_mode()?,
+            running,
+            port: cabinet_core::net::DEFAULT_PORT,
+            addresses: cabinet_core::net::local_addresses(),
+            link_hosts: s.office_link()?.map(|l| l.hosts).unwrap_or_default(),
+            pending: s.pending_changes()?,
+            last_sync_at: s.last_sync_at()?,
+            conflicts: s.sync_conflicts()?,
+            devices,
+            known_devices: s.known_devices()?,
+            seats: seat_limit(s),
+        })
+    })
+}
+
+/// Makes this computer the office server.
+#[tauri::command]
+async fn office_start_server(state: State<'_, AppState>) -> Result<(), UiError> {
+    let mut guard = state.session.lock().unwrap();
+    let s = guard.as_mut().ok_or(ui("locked"))?;
+    if s.office_mode()? == "member" {
+        return Err(ui("office_member"));
+    }
+    open_office_server(&state, s)?;
+    s.set_office_mode("server")?;
+    s.audit("sync.server_started", None)?;
+    s.sync_with_office()?;
+    Ok(())
+}
+
+#[tauri::command]
+fn office_pairing_code(state: State<AppState>) -> Result<String, UiError> {
+    let office = state.office.lock().unwrap();
+    let o = office.as_ref().ok_or(ui("office_not_running"))?;
+    let code = o.server.lock().unwrap().create_pairing(&cabinet_core::net::local_addresses(), cabinet_core::net::DEFAULT_PORT)?;
+    Ok(code.encode())
+}
+
+#[tauri::command]
+fn office_revoke(state: State<AppState>, device_id: String) -> Result<(), UiError> {
+    let office = state.office.lock().unwrap();
+    let o = office.as_ref().ok_or(ui("office_not_running"))?;
+    o.server.lock().unwrap().revoke_device(&device_id)?;
+    Ok(())
+}
+
+/// Joins the office server with a pairing code from the office computer.
+#[tauri::command]
+async fn office_join(state: State<'_, AppState>, code: String) -> Result<cabinet_core::sync::SyncReport, UiError> {
+    let mut guard = state.session.lock().unwrap();
+    let s = guard.as_mut().ok_or(ui("locked"))?;
+    if s.office_mode()? == "server" {
+        return Err(ui("office_is_server"));
+    }
+    let report = s.join_office(&code)?;
+    s.set_office_mode("member")?;
+    Ok(report)
+}
+
+/// Syncs now. Returns None when this computer works alone or the office server is not
+/// reachable (checked quickly first, without holding the app busy).
+#[tauri::command]
+async fn office_sync(state: State<'_, AppState>) -> Result<Option<cabinet_core::sync::SyncReport>, UiError> {
+    let link = {
+        let guard = state.session.lock().unwrap();
+        let s = guard.as_ref().ok_or(ui("locked"))?;
+        if s.office_mode()? == "solo" {
+            return Ok(None);
+        }
+        s.office_link()?
+    };
+    let Some(link) = link else { return Ok(None) };
+    if cabinet_core::net::reachable(&link.hosts, link.port).is_none() {
+        return Err(ui("office_unreachable"));
+    }
+    let mut guard = state.session.lock().unwrap();
+    let s = guard.as_mut().ok_or(ui("locked"))?;
+    Ok(Some(s.sync_with_office()?))
+}
+
+#[tauri::command]
+fn office_resolve(state: State<AppState>, conflict_id: i64, keep_other: bool) -> Result<(), UiError> {
+    with_session(&state, |s| s.resolve_conflict(conflict_id, keep_other))
+}
+
 #[tauri::command]
 fn record_create(state: State<AppState>, entity: String, values: Map<String, Value>) -> Result<Map<String, Value>, UiError> {
     with_session(&state, |s| s.create(&entity, &values))
@@ -304,11 +461,11 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_data_dir().expect("app data directory");
             move_data_from_old_identifier(&dir);
-            app.manage(AppState { dir: DataDir::new(dir), session: Mutex::new(None), failures: Mutex::new((0, None)) });
+            app.manage(AppState { dir: DataDir::new(dir), session: Mutex::new(None), failures: Mutex::new((0, None)), office: Mutex::new(None) });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            status, create_vault, unlock, recover, lock, change_password, verify_audit, activity_log, firm_profile, set_firm_profile, license_status, activate_license, conflict_run, conflict_decide, deadline_compute, agenda, backup_settings, set_backup_settings, backup_now, auto_backup, verify_backup, inspect_backup, restore_backup,
+            status, create_vault, unlock, recover, lock, change_password, verify_audit, activity_log, firm_profile, set_firm_profile, license_status, activate_license, conflict_run, conflict_decide, deadline_compute, agenda, backup_settings, set_backup_settings, backup_now, auto_backup, verify_backup, inspect_backup, restore_backup, office_status, office_start_server, office_pairing_code, office_revoke, office_join, office_sync, office_resolve,
             schema, record_list, record_get, record_create, record_update, record_delete
         ])
         .run(tauri::generate_context!())

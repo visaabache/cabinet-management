@@ -306,6 +306,10 @@ impl Session {
         self.license_status_at(now_ms())
     }
 
+    pub(crate) fn ensure_writable_pub(&self) -> Result<()> {
+        self.ensure_writable()
+    }
+
     fn ensure_writable(&self) -> Result<()> {
         if self.license_status()?.writable() { Ok(()) } else { Err(Error::ReadOnly) }
     }

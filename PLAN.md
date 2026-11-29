@@ -111,7 +111,7 @@ shell, CI, Windows installer.
 - [x] Vendor key created on the vendor's own computer and its public key embedded (docs/LICENSING.md).
 
 ### P3. Editions and updates (with M9)
-- [ ] Setup offers Solo, Office server, Join a firm; seats enforced by the office server.
+- [x] Solo, Office server or Join (in Settings > Office network); seats enforced by the office server.
 - [ ] Signed automatic updates; Windows code signing before the first sale.
 
 ### M2. Conflict-of-interest check
@@ -177,8 +177,14 @@ shell, CI, Windows installer.
       request; old or replayed requests refused; seats from the licence cap pairing;
       revoked computers stop at once; a code from another office is refused; the address
       that answers is remembered. Tested over real HTTP on this machine.
-- [ ] Stage 3, screens: setup choice (Solo / Office server / Join), sync status, merge
-      screen settling conflicts; seats enforced by the server (P3).
+- [x] Stage 3, in the app: Settings > Office network makes a computer the office server
+      (starts again on each unlock, keeps serving while the app is locked) or joins one
+      with a pairing code; "add a computer" shows a one-time code; paired computers
+      listed with last sync and a block button; sync every minute with a status line in
+      the sidebar (synced, waiting, server unreachable, conflicts); conflicts settled in
+      one click (keep current / take the other) for every computer. Seats from the
+      licence enforced by the server (P3).
+- [ ] Try it on two real office computers (needs the firm).
 - [ ] Per-table checksums and full resync on mismatch.
 - [ ] Money and audit rows never auto-resolved (money tables arrive with M3).
 

@@ -294,3 +294,33 @@ fn random_offline_work_on_four_computers_converges() {
     eprintln!("records {total_records}, deleted {total_deleted}, conflicts {total_conflicts}");
     assert!(total_records > 200 && total_deleted > 5 && total_conflicts > 5);
 }
+
+#[test]
+fn a_person_settles_a_conflict_once_for_every_computer() {
+    let mut o = office(3);
+    let m = add(&mut o.pcs[0], "matter", json!({ "title": "A", "court": "Rabat" }));
+    let m2 = add(&mut o.pcs[0], "matter", json!({ "title": "B", "court": "Rabat" }));
+    o.sync_all();
+    for (id, a, b) in [(&m, "Casablanca", "Fès"), (&m2, "Oujda", "Meknès")] {
+        o.pcs[0].update("matter", id, &obj(json!({ "court": a }))).unwrap();
+        o.pcs[1].update("matter", id, &obj(json!({ "court": b }))).unwrap();
+    }
+    o.sync(0);
+    o.sync(1);
+    o.sync_all();
+    let k = o.pcs[2].sync_conflicts().unwrap();
+    assert_eq!(k.len(), 2);
+    // On a third computer: keep the other value for the first, the current for the second.
+    let first = k.iter().find(|c| c.entity_id == m).unwrap().id;
+    let second = k.iter().find(|c| c.entity_id == m2).unwrap().id;
+    o.pcs[2].resolve_conflict(first, true).unwrap();
+    o.pcs[2].resolve_conflict(second, false).unwrap();
+    o.sync_all();
+    for pc in &o.pcs {
+        assert_eq!(pc.get("matter", &m).unwrap().unwrap()["court"], "Fès");
+        assert_eq!(pc.get("matter", &m2).unwrap().unwrap()["court"], "Oujda");
+        assert!(pc.sync_conflicts().unwrap().is_empty());
+    }
+    assert!(o.server.open_conflicts().unwrap().is_empty());
+    assert!(o.pcs[2].activity(&Default::default()).unwrap().iter().any(|e| e.action == "sync.conflict_resolved"));
+}

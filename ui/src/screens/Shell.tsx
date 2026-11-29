@@ -6,6 +6,7 @@ import { ActivityLog } from "./Activity";
 import { BackupBanner, BackupCard, useAutoBackup, useBackupSettings } from "./Backup";
 import { Calendar } from "./Calendar";
 import { Conflicts } from "./Conflicts";
+import { OfficeCard, SyncIndicator, useBackgroundSync, useOfficeStatus, type OfficeStatus } from "./Office";
 import { AllTasks, Clients, Matters, Overview } from "./Records";
 
 type Page = "dashboard" | "clients" | "matters" | "calendar" | "conflicts" | "tasks" | "activity" | "settings";
@@ -46,6 +47,10 @@ export function Shell({ onLock }: { onLock: () => void }) {
   const [backup, reloadBackup] = useBackupSettings();
   useEffect(reloadBackup, [page, reloadBackup]);
   useAutoBackup(reloadBackup);
+  const [office, reloadOffice] = useOfficeStatus();
+  const [reachable, setReachable] = useState(true);
+  useBackgroundSync((ok) => { setReachable(ok); reloadOffice(); });
+  useEffect(reloadOffice, [page, reloadOffice]);
   useEffect(() => { api.status().then((s) => setUserName(s.user_name ?? "")); }, []);
   const go = (p: Page) => { setPage(p); setMatterId(null); };
   const openMatter = (id: string) => { setPage("matters"); setMatterId(id); };
@@ -80,6 +85,7 @@ export function Shell({ onLock }: { onLock: () => void }) {
         </nav>
         <div className="mt-auto flex flex-col gap-0.5 border-t border-white/10 pt-3">
           {userName && <p className="px-3 pb-2 text-sm"><small className="block text-[#8b97a8]">{t.signed_in_as}</small><b className="text-white">{userName}</b></p>}
+          <SyncIndicator status={office} reachable={reachable} onOpen={() => go("settings")} />
           {navItem("settings", t.nav_settings, { active: page === "settings", onClick: () => go("settings") })}
           {navItem("lock", t.lock, { onClick: onLock })}
           <button type="button" onClick={toggleLang} className="px-3 py-2 text-start text-sm text-[#c9d2de] hover:text-white">{t.lang_switch}</button>
@@ -95,7 +101,7 @@ export function Shell({ onLock }: { onLock: () => void }) {
         {page === "conflicts" && <Conflicts />}
         {page === "tasks" && <AllTasks />}
         {page === "activity" && <ActivityLog />}
-        {page === "settings" && <Settings firm={firm} onFirmChange={setFirm} license={license} onLicense={setLicense} onBackupChange={reloadBackup} />}
+        {page === "settings" && <Settings firm={firm} onFirmChange={setFirm} license={license} onLicense={setLicense} onBackupChange={reloadBackup} office={office} reloadOffice={reloadOffice} />}
       </main>
     </div>
   );
@@ -262,7 +268,7 @@ function FirmCard({ firm, onFirmChange }: { firm: FirmProfile; onFirmChange: (f:
   );
 }
 
-function Settings({ firm, onFirmChange, license, onLicense, onBackupChange }: { firm: FirmProfile; onFirmChange: (f: FirmProfile) => void; license: LicenseStatus | null; onLicense: (s: LicenseStatus) => void; onBackupChange: () => void }) {
+function Settings({ firm, onFirmChange, license, onLicense, onBackupChange, office, reloadOffice }: { firm: FirmProfile; onFirmChange: (f: FirmProfile) => void; license: LicenseStatus | null; onLicense: (s: LicenseStatus) => void; onBackupChange: () => void; office: OfficeStatus | null; reloadOffice: () => void }) {
   const { t, errorText } = useI18n();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -282,6 +288,7 @@ function Settings({ firm, onFirmChange, license, onLicense, onBackupChange }: { 
     <>
       <Header title={t.nav_settings} />
       <div className="grid max-w-5xl gap-6 p-8 lg:grid-cols-2">
+        <OfficeCard status={office} reload={reloadOffice} />
         <BackupCard onChange={onBackupChange} />
         <LicenseCard status={license} onChange={onLicense} />
         <FirmCard firm={firm} onFirmChange={onFirmChange} />

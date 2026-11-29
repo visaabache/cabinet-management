@@ -539,3 +539,56 @@ mod tests {
         assert!(r.check("b", now_ms() - 10 * 60_000).is_err());
     }
 }
+
+/// A computer paired with the office server, as shown in its settings.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct DeviceInfo {
+    pub id: String,
+    pub name: String,
+    pub status: String,
+    pub created_at: i64,
+    pub last_seen: Option<i64>,
+}
+
+impl Server {
+    pub fn devices(&self) -> Result<Vec<DeviceInfo>> {
+        let mut stmt = self.conn.prepare("SELECT id, name, status, created_at, last_seen FROM srv_device ORDER BY created_at")?;
+        let rows = stmt.query_map([], |r| Ok(DeviceInfo { id: r.get(0)?, name: r.get(1)?, status: r.get(2)?, created_at: r.get(3)?, last_seen: r.get(4)? }))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+/// The first address that answers as a Mizan server within a short time, so a sync
+/// never blocks the app for long when the office computer is off.
+pub fn reachable(hosts: &[String], port: u16) -> Option<String> {
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_millis(1500)).build();
+    hosts.iter().find(|h| {
+        agent.get(&format!("http://{h}:{port}/v1/ping")).call().ok()
+            .and_then(|r| r.into_string().ok())
+            .is_some_and(|t| t.contains(VERSION))
+    }).cloned()
+}
+
+/// Addresses other computers can use to reach this one: its main network address and
+/// its computer name.
+pub fn local_addresses() -> Vec<String> {
+    let mut out = Vec::new();
+    // Connecting a UDP socket sends nothing; it only picks the outgoing interface.
+    if let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") {
+        if sock.connect("192.168.1.1:9").is_ok() || sock.connect("10.0.0.1:9").is_ok() {
+            if let Ok(addr) = sock.local_addr() {
+                if !addr.ip().is_loopback() && !addr.ip().is_unspecified() {
+                    out.push(addr.ip().to_string());
+                }
+            }
+        }
+    }
+    for var in ["COMPUTERNAME", "HOSTNAME"] {
+        if let Ok(name) = std::env::var(var) {
+            if !name.is_empty() && !out.contains(&name) {
+                out.push(name);
+            }
+        }
+    }
+    out
+}

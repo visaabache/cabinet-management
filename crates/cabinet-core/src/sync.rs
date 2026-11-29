@@ -287,3 +287,76 @@ impl Session {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 }
+
+impl Session {
+    /// Settles a sync conflict (merge screen). `keep_other` chooses the value that lost
+    /// (the other computer's); otherwise the current value stays. Either way the choice
+    /// is sent to the server, which closes the conflict for every computer.
+    pub fn resolve_conflict(&mut self, conflict_id: i64, keep_other: bool) -> Result<()> {
+        self.ensure_writable_pub()?;
+        let k = self.sync_conflicts()?.into_iter().find(|k| k.id == conflict_id).ok_or(Error::NotFound)?;
+        let before: i64 = self.conn.query_row("SELECT coalesce(max(rowid), 0) FROM sync_outbox", [], |r| r.get(0))?;
+        if keep_other {
+            let mut change = Map::new();
+            change.insert(k.field.clone(), k.client_value.clone());
+            // A deleted record or a value that is already current queues nothing.
+            let _ = self.update(&k.entity, &k.entity_id, &change);
+        }
+        let tx = self.conn.transaction()?;
+        let last: Option<(i64, String)> = tx
+            .query_row("SELECT rowid, changes_json FROM sync_outbox WHERE rowid > ?1 ORDER BY rowid DESC LIMIT 1", [before], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?;
+        match last {
+            Some((rowid, body)) => {
+                let mut v: Value = serde_json::from_str(&body)?;
+                v["resolves"] = serde_json::json!([conflict_id]);
+                tx.execute("UPDATE sync_outbox SET changes_json = ?1 WHERE rowid = ?2", params![v.to_string(), rowid])?;
+            }
+            None => {
+                let hlc = crate::hlc::tick(&tx, &self.device_id, now_ms())?;
+                let meta = serde_json::json!({ "created_at": now_ms(), "created_by": self.user_id, "device_id": self.device_id });
+                let body = serde_json::json!({ "op": "update", "fields": {}, "base": {}, "meta": meta, "resolves": [conflict_id] });
+                tx.execute(
+                    "INSERT INTO sync_outbox (op_id, entity, entity_id, changes_json, created_hlc) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![uuid::Uuid::now_v7().to_string(), k.entity, k.entity_id, body.to_string(), hlc],
+                )?;
+            }
+        }
+        tx.execute("DELETE FROM sync_conflict WHERE id = ?1", [conflict_id])?;
+        crate::audit::append(&tx, &self.device_id, now_ms(), crate::audit::NewEvent {
+            actor: &self.user_id, action: "sync.conflict_resolved", entity: Some(&k.entity), entity_id: Some(&k.entity_id),
+            payload: Some(&serde_json::json!({ "conflict": conflict_id, "field": k.field, "kept": if keep_other { "other" } else { "current" } })),
+        })?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// "solo", "server" (this computer hosts the office server) or "member".
+    pub fn office_mode(&self) -> Result<String> {
+        Ok(self.conn.query_row("SELECT value FROM app_meta WHERE key = 'office_mode'", [], |r| r.get(0)).optional()?.unwrap_or_else(|| "solo".into()))
+    }
+
+    pub fn set_office_mode(&self, mode: &str) -> Result<()> {
+        if !["solo", "server", "member"].contains(&mode) {
+            return Err(Error::Validation { field: "office_mode".into(), code: "invalid_choice" });
+        }
+        self.conn.execute(
+            "INSERT INTO app_meta (key, value) VALUES ('office_mode', ?1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            [mode],
+        )?;
+        Ok(())
+    }
+
+    pub fn last_sync_at(&self) -> Result<Option<i64>> {
+        Ok(self.conn.query_row("SELECT value FROM app_meta WHERE key = 'sync_last_at'", [], |r| r.get::<_, String>(0)).optional()?.and_then(|v| v.parse().ok()))
+    }
+}
+
+impl Session {
+    /// Every computer this one knows (its own and those received by sync).
+    pub fn known_devices(&self) -> Result<Vec<Person>> {
+        let mut stmt = self.conn.prepare("SELECT id, name FROM device ORDER BY created_at")?;
+        let rows = stmt.query_map([], |r| Ok(Person { id: r.get(0)?, name: r.get(1)? }))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+}
