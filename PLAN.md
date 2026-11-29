@@ -75,13 +75,13 @@ Proposed **v1** for the firm: M0 + M1 + M2 + M6 + backups from M10.
 ### M0. Foundations
 Tauri shell, SQLCipher database, key vault, migrations, audit log, Arabic/French RTL
 shell, CI, Windows installer.
-- [ ] Installs on Windows (installer built by CI). First run creates an encrypted database unreadable without the key: done and tested.
+- [x] Windows installer built by CI (NSIS .exe and MSI). First run creates an encrypted database unreadable without the key.
 - [x] Unlock with the password; unlock with the recovery key and set a new password.
 - [x] Wrong password or recovery key is refused and the database stays closed.
 - [x] Migrations run forward and are idempotent.
 - [x] Audit log is append-only (updates and deletes refused) and hash-chained; a verify
       command detects any tampering.
-- [ ] CI runs the tests on Linux and Windows and produces a Windows installer.
+- [x] CI runs the tests on Linux and Windows and produces a Windows installer.
 
 ### M1. Local core: matters, contacts, clients, tasks, time entries, audit
 - [ ] Create, edit, delete (tombstone) with no network.

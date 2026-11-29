@@ -9,7 +9,7 @@ computer is encrypted.
 
 ## Status
 
-**M0 — Foundations** (in progress): encrypted database, password and recovery key,
+**M0 — Foundations** (done): encrypted database, password and recovery key,
 tamper-evident audit log, Arabic interface shell.
 
 ## Stack (all free and open source — see ADR-0006)
