@@ -39,7 +39,7 @@ function useRefOptions(fields: Field[]) {
   useEffect(() => {
     for (const entity of new Set(refs)) {
       records.list(entity, { limit: 2000 }).then((rows) =>
-        setOpts((o) => ({ ...o, [entity]: rows.map((r) => ({ id: r.id, label: entity === "contact" ? contactName(r) : String(r.title ?? r.id) })) })));
+        setOpts((o) => ({ ...o, [entity]: rows.map((r) => ({ id: r.id, label: entity === "contact" ? contactName(r) : String(r.title ?? r.name ?? r.id) })) })));
     }
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   return opts;

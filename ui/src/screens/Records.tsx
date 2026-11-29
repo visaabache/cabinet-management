@@ -5,6 +5,7 @@ import { RecordForm } from "../components/RecordForm";
 import { contactName, records, today, type ListQuery, type Rec } from "../data";
 import { choiceLabel, fieldLabel } from "../labels";
 import { ActivityLog } from "./Activity";
+import { MatterDeadlines, MatterHearings, UpcomingCard } from "./Calendar";
 
 // ---------------------------------------------------------------- shared pieces
 
@@ -20,7 +21,7 @@ export function PageHeader({ title, sub, action }: { title: string; sub?: string
   );
 }
 
-function useList(entity: string, query: ListQuery) {
+export function useList(entity: string, query: ListQuery) {
   const [rows, setRows] = useState<Rec[] | null>(null);
   const key = JSON.stringify(query);
   const reload = useCallback(() => { records.list(entity, query).then(setRows).catch(() => setRows([])); }, [entity, key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -38,7 +39,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: (v: string) =
   );
 }
 
-function Panel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Panel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const { t } = useI18n();
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -58,16 +59,16 @@ function Panel({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
-function Empty({ text }: { text: string }) {
+export function Empty({ text }: { text: string }) {
   return <p className="px-4 py-10 text-center text-slate-500">{text}</p>;
 }
 
-function Badge({ children, tone = "slate" }: { children: ReactNode; tone?: "slate" | "green" | "brass" | "red" }) {
+export function Badge({ children, tone = "slate" }: { children: ReactNode; tone?: "slate" | "green" | "brass" | "red" }) {
   const tones = { slate: "bg-slate-100 text-slate-600", green: "bg-green-50 text-green-800", brass: "bg-brass-soft text-[#8a6a3a]", red: "bg-red-50 text-red-800" };
   return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${tones[tone]}`}>{children}</span>;
 }
 
-function useDelete(entity: string, after: () => void) {
+export function useDelete(entity: string, after: () => void) {
   const { t, errorText } = useI18n();
   return async (id: string) => {
     if (!window.confirm(t.confirm_delete)) return;
@@ -252,6 +253,8 @@ function MatterDetail({ id, onBack }: { id: string; onBack: () => void }) {
           )}
         </section>
         <Parties matterId={id} />
+        <MatterHearings matterId={id} />
+        <MatterDeadlines matterId={id} />
         <Tasks matterId={id} />
         <TimeEntries matterId={id} />
         <ActivityLog entityId={id} embedded />
@@ -260,7 +263,7 @@ function MatterDetail({ id, onBack }: { id: string; onBack: () => void }) {
   );
 }
 
-function SubList({ title, addLabel, children, form, adding, setAdding }: {
+export function SubList({ title, addLabel, children, form, adding, setAdding }: {
   title: string; addLabel: string; children: ReactNode; form: ReactNode; adding: boolean; setAdding: (v: boolean) => void;
 }) {
   return (
@@ -407,6 +410,7 @@ export function Overview({ go }: { go: (page: "clients" | "matters" | "tasks") =
         {stat(t.stats_matters, open?.length, "matters")}
         {stat(t.stats_tasks, todo?.length, "tasks")}
       </div>
+      <UpcomingCard />
       <section className="card">
         <h2 className="mb-3 text-lg font-bold">{t.upcoming_tasks}</h2>
         {upcoming.length === 0 && <Empty text={t.no_records} />}

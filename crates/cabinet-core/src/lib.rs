@@ -2,6 +2,7 @@
 //! migrations and audit log. No UI code lives here; the Tauri app calls this crate.
 
 pub mod audit;
+pub mod calendar;
 pub mod conflicts;
 pub mod db;
 pub mod entities;
@@ -358,6 +359,16 @@ impl Session {
         let changes = serde_json::json!({ "decision": decision, "decision_note": note, "matter_id": matter_id });
         let ctx = entities::Ctx { device_id: &self.device_id, actor: &self.user_id };
         entities::update(&mut self.conn, &ctx, "conflict_check", id, changes.as_object().expect("object"))
+    }
+
+    /// Due date for a deadline rule from a starting date (M6). Reads only.
+    pub fn compute_deadline(&self, rule_id: &str, starts_on: &str) -> Result<calendar::Computed> {
+        calendar::compute_with_rule(&self.conn, rule_id, starts_on)
+    }
+
+    /// Hearings and deadlines between two dates, plus open deadlines already past.
+    pub fn agenda(&self, from: &str, to: &str, today: &str) -> Result<Vec<calendar::AgendaItem>> {
+        calendar::agenda(&self.conn, from, to, today)
     }
 
     /// Activity log: who changed what, when, on which computer.

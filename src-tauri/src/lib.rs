@@ -227,6 +227,16 @@ fn conflict_decide(state: State<AppState>, id: String, decision: String, note: S
 }
 
 #[tauri::command]
+fn deadline_compute(state: State<AppState>, rule_id: String, starts_on: String) -> Result<cabinet_core::calendar::Computed, UiError> {
+    with_session(&state, |s| s.compute_deadline(&rule_id, &starts_on))
+}
+
+#[tauri::command]
+fn agenda(state: State<AppState>, from: String, to: String, today: String) -> Result<Vec<cabinet_core::calendar::AgendaItem>, UiError> {
+    with_session(&state, |s| s.agenda(&from, &to, &today))
+}
+
+#[tauri::command]
 fn record_create(state: State<AppState>, entity: String, values: Map<String, Value>) -> Result<Map<String, Value>, UiError> {
     with_session(&state, |s| s.create(&entity, &values))
 }
@@ -251,7 +261,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            status, create_vault, unlock, recover, lock, change_password, verify_audit, activity_log, firm_profile, set_firm_profile, license_status, activate_license, conflict_run, conflict_decide,
+            status, create_vault, unlock, recover, lock, change_password, verify_audit, activity_log, firm_profile, set_firm_profile, license_status, activate_license, conflict_run, conflict_decide, deadline_compute, agenda,
             schema, record_list, record_get, record_create, record_update, record_delete
         ])
         .run(tauri::generate_context!())

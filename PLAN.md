@@ -143,9 +143,15 @@ shell, CI, Windows installer.
 - [ ] Download on first open; dedup; concurrent offline edits give two versions + a conflict flag.
 
 ### M6. Calendar and deadlines
-- [ ] Hearings calendar; deadlines computed from the rules table, skipping weekends and
-      configurable holidays; each rule shows who approved it.
-- [ ] Multi-level reminders (e.g. 7 days, 1 day, same day), shown offline as OS notifications.
+- [x] Hearings (date, time, court, room, status, outcome) per matter and in one agenda
+      with overdue deadlines first; upcoming 14 days on the dashboard.
+- [x] Deadlines computed from the firm's rules table: calendar days or months, moved to
+      the next working day when the last day is a Saturday, Sunday or holiday, or
+      working days only. No rule is built in; each records its legal basis and the
+      lawyer who approved it (ADR-0005). Holidays are entered per year by the firm.
+- [ ] Rules and holidays to enter: the firm's lawyers supply the list (ADR-0005 item 2).
+- [ ] Reminders as OS notifications (7 days, 1 day, same day). For now the agenda,
+      the dashboard card and the overdue list show them inside the app.
 
 ### M7. Workflow automation
 - [ ] Task templates per practice area; triggers; each trigger runs once, also after sync.

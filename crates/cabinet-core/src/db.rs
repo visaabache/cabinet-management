@@ -12,6 +12,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (2, include_str!("../migrations/0002_core_entities.sql")),
     (3, include_str!("../migrations/0003_people_on_audit.sql")),
     (4, include_str!("../migrations/0004_conflict_check.sql")),
+    (5, include_str!("../migrations/0005_calendar.sql")),
 ];
 
 /// Opens (or creates) the SQLCipher database with the raw 256-bit key and checks that

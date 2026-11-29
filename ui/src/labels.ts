@@ -12,7 +12,7 @@ const fields: Record<Lang, Dict> = {
     practice_area: "المجال", court: "المحكمة", court_file_no: "رقم الملف بالمحكمة", status: "الحالة",
     lead_lawyer: "المحامي المكلف", opened_on: "تاريخ الفتح", closed_on: "تاريخ الإغلاق", matter_id: "الملف",
     contact_id: "الشخص", role: "الصفة", due_on: "تاريخ الاستحقاق", assignee: "المكلف", work_date: "التاريخ",
-    minutes: "المدة (بالدقائق)", description: "الوصف", subject: "موضوع الفحص", decision: "القرار", decision_note: "التعليل", parties: "الأطراف",
+    minutes: "المدة (بالدقائق)", description: "الوصف", subject: "موضوع الفحص", held_on: "التاريخ", at_time: "الساعة (مثال 09:30)", room: "القاعة", outcome: "ما راج في الجلسة / النتيجة", name: "الاسم", legal_basis: "السند القانوني", amount: "المدة", unit: "الوحدة", working_days: "أيام العمل فقط", approved_by: "صادق عليه (اسم المحامي)", rule_id: "قاعدة احتساب الأجل", starts_on: "تاريخ بداية الأجل (التبليغ…)", day: "اليوم", decision: "القرار", decision_note: "التعليل", parties: "الأطراف",
   },
   fr: {
     kind: "Type", name_ar: "Nom en arabe", name_latin: "Nom en lettres latines", id_type: "Type de pièce",
@@ -21,7 +21,7 @@ const fields: Record<Lang, Dict> = {
     practice_area: "Domaine", court: "Juridiction", court_file_no: "N° de dossier au tribunal", status: "Statut",
     lead_lawyer: "Avocat responsable", opened_on: "Date d'ouverture", closed_on: "Date de clôture", matter_id: "Dossier",
     contact_id: "Personne", role: "Qualité", due_on: "Échéance", assignee: "Responsable", work_date: "Date",
-    minutes: "Durée (minutes)", description: "Description", subject: "Objet de la vérification", decision: "Décision", decision_note: "Motif", parties: "Parties",
+    minutes: "Durée (minutes)", description: "Description", subject: "Objet de la vérification", held_on: "Date", at_time: "Heure (ex. 09:30)", room: "Salle", outcome: "Déroulement / résultat", name: "Nom", legal_basis: "Fondement juridique", amount: "Durée", unit: "Unité", working_days: "Jours ouvrables uniquement", approved_by: "Approuvée par (avocat)", rule_id: "Règle de calcul du délai", starts_on: "Point de départ (notification…)", day: "Jour", decision: "Décision", decision_note: "Motif", parties: "Parties",
   },
 };
 
@@ -35,6 +35,7 @@ const choices: Record<Lang, Dict> = {
     open: "مفتوح", pending: "معلّق", closed: "مغلق",
     client: "موكل", adverse: "خصم", adverse_counsel: "محامي الخصم", third_party: "طرف ثالث", witness: "شاهد", expert: "خبير",
     todo: "للإنجاز", done: "منجز",
+    hearing: "جلسة", expertise: "خبرة", meeting: "موعد", scheduled: "مقررة", held: "انعقدت", postponed: "مؤجلة", cancelled: "ملغاة", days: "أيام", months: "أشهر",
   },
   fr: {
     person: "Personne physique", organization: "Personne morale (société…)",
@@ -45,6 +46,7 @@ const choices: Record<Lang, Dict> = {
     open: "Ouvert", pending: "En attente", closed: "Clôturé",
     client: "Client", adverse: "Partie adverse", adverse_counsel: "Avocat adverse", third_party: "Tiers", witness: "Témoin", expert: "Expert",
     todo: "À faire", done: "Fait",
+    hearing: "Audience", expertise: "Expertise", meeting: "Rendez-vous", scheduled: "Prévue", held: "Tenue", postponed: "Renvoyée", cancelled: "Annulée", days: "jours", months: "mois",
   },
 };
 
@@ -52,12 +54,12 @@ const validation: Record<Lang, Dict> = {
   ar: {
     required: "هذه الخانة إجبارية.", invalid: "القيمة غير صحيحة.", invalid_choice: "اختيار غير صالح.", invalid_date: "تاريخ غير صحيح.",
     too_long: "النص طويل جداً.", out_of_range: "القيمة خارج الحدود المسموحة.", not_found: "العنصر المختار غير موجود.",
-    duplicate: "هذا الشخص مضاف بنفس الصفة.", protected: "لا يمكن تعديل أو حذف هذا السجل.", before_opened: "تاريخ الإغلاق قبل تاريخ الفتح.", unknown_field: "خانة غير معروفة.",
+    duplicate: "هذا الشخص مضاف بنفس الصفة.", protected: "لا يمكن تعديل أو حذف هذا السجل.", before_start: "تاريخ الأجل قبل تاريخ بدايته.", before_opened: "تاريخ الإغلاق قبل تاريخ الفتح.", unknown_field: "خانة غير معروفة.",
   },
   fr: {
     required: "Champ obligatoire.", invalid: "Valeur invalide.", invalid_choice: "Choix invalide.", invalid_date: "Date invalide.",
     too_long: "Texte trop long.", out_of_range: "Valeur hors limites.", not_found: "Élément introuvable.",
-    duplicate: "Cette personne est déjà ajoutée avec cette qualité.", protected: "Cet enregistrement ne peut être ni modifié ni supprimé.", before_opened: "Clôture antérieure à l'ouverture.", unknown_field: "Champ inconnu.",
+    duplicate: "Cette personne est déjà ajoutée avec cette qualité.", protected: "Cet enregistrement ne peut être ni modifié ni supprimé.", before_start: "L'échéance précède le point de départ.", before_opened: "Clôture antérieure à l'ouverture.", unknown_field: "Champ inconnu.",
   },
 };
 

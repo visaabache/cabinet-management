@@ -116,7 +116,10 @@ pub const ENTITIES: &[Entity] = &[
             "client_name",
             "(SELECT coalesce(c.name_ar, c.name_latin) FROM contact c WHERE c.id = matter.client_id)",
         )],
-        children: &[("matter_party", "matter_id"), ("task", "matter_id"), ("time_entry", "matter_id")],
+        children: &[
+            ("matter_party", "matter_id"), ("task", "matter_id"), ("time_entry", "matter_id"),
+            ("hearing", "matter_id"), ("deadline", "matter_id"),
+        ],
         blocked_by: &[],
     },
     Entity {
@@ -158,6 +161,61 @@ pub const ENTITIES: &[Entity] = &[
             req("minutes", Kind::Int { min: 1, max: 24 * 60 }),
             search(f("description", T)),
         ],
+        extra: &[],
+        children: &[],
+        blocked_by: &[],
+    },
+    Entity {
+        name: "hearing",
+        fields: &[
+            req("matter_id", Kind::Ref { entity: "matter" }),
+            dflt(req("kind", Kind::Choice { options: &["hearing", "expertise", "meeting", "other"] }), "hearing"),
+            req("held_on", Kind::Date),
+            f("at_time", Kind::Text { max: 5 }),
+            search(f("court", T)),
+            search(f("room", SHORT)),
+            dflt(req("status", Kind::Choice { options: &["scheduled", "held", "postponed", "cancelled"] }), "scheduled"),
+            search(f("outcome", Kind::LongText)),
+            f("notes", Kind::LongText),
+        ],
+        extra: &[("matter_title", "(SELECT m.title FROM matter m WHERE m.id = hearing.matter_id)")],
+        children: &[],
+        blocked_by: &[],
+    },
+    Entity {
+        name: "deadline_rule",
+        fields: &[
+            search(req("name", T)),
+            search(f("legal_basis", T)),
+            req("amount", Kind::Int { min: 1, max: 3650 }),
+            dflt(req("unit", Kind::Choice { options: &["days", "months"] }), "days"),
+            dflt(f("working_days", Kind::Bool), "0"),
+            search(req("approved_by", SHORT)),
+            f("notes", Kind::LongText),
+        ],
+        extra: &[],
+        children: &[],
+        blocked_by: &[("deadline", "rule_id")],
+    },
+    Entity {
+        name: "deadline",
+        fields: &[
+            req("matter_id", Kind::Ref { entity: "matter" }),
+            search(req("title", T)),
+            req("due_on", Kind::Date),
+            f("rule_id", Kind::Ref { entity: "deadline_rule" }),
+            f("starts_on", Kind::Date),
+            dflt(req("status", Kind::Choice { options: &["open", "done"] }), "open"),
+            search(f("assignee", SHORT)),
+            f("notes", Kind::LongText),
+        ],
+        extra: &[("matter_title", "(SELECT m.title FROM matter m WHERE m.id = deadline.matter_id)")],
+        children: &[],
+        blocked_by: &[],
+    },
+    Entity {
+        name: "holiday",
+        fields: &[req("day", Kind::Date), search(req("name", T))],
         extra: &[],
         children: &[],
         blocked_by: &[],
@@ -211,6 +269,14 @@ fn valid_date(s: &str) -> bool {
         _ => return false,
     };
     (1900..=2200).contains(&y) && (1..=days).contains(&d)
+}
+
+/// HH:MM, 24-hour clock.
+fn valid_time(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 5 && b[2] == b':'
+        && s[0..2].parse::<u32>().is_ok_and(|h| h < 24) && s[3..5].parse::<u32>().is_ok_and(|m| m < 60)
+        && b[0].is_ascii_digit() && b[1].is_ascii_digit() && b[3].is_ascii_digit() && b[4].is_ascii_digit()
 }
 
 /// Converts one JSON input value to a checked SQL value. Empty strings mean "no value".
@@ -309,6 +375,22 @@ fn check_rules(tx: &Transaction, e: &Entity, id: &str, row: &Map<String, Value>)
             (Some(o), Some(c)) if c < o => Err(invalid("closed_on", "before_opened")),
             _ => Ok(()),
         },
+        "hearing" => match text("at_time") {
+            Some(t) if !valid_time(t) => Err(invalid("at_time", "invalid")),
+            _ => Ok(()),
+        },
+        "deadline" => match (text("starts_on"), text("due_on")) {
+            (Some(s), Some(d)) if d < s => Err(invalid("due_on", "before_start")),
+            _ => Ok(()),
+        },
+        "holiday" => {
+            let dup: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM holiday WHERE day = ?1 AND id != ?2 AND deleted_at IS NULL)",
+                (text("day"), id),
+                |r| r.get(0),
+            )?;
+            if dup { Err(invalid("day", "duplicate")) } else { Ok(()) }
+        }
         "matter_party" => {
             let dup: bool = tx.query_row(
                 "SELECT EXISTS (SELECT 1 FROM matter_party WHERE matter_id = ?1 AND contact_id = ?2
