@@ -3,6 +3,7 @@ import { api, asUiError, type FirmProfile, type LicenseStatus, type UiError, typ
 import { useI18n } from "../App";
 import { fmt, type Strings } from "../i18n";
 import { ActivityLog } from "./Activity";
+import { BackupBanner, BackupCard, useAutoBackup, useBackupSettings } from "./Backup";
 import { Calendar } from "./Calendar";
 import { Conflicts } from "./Conflicts";
 import { AllTasks, Clients, Matters, Overview } from "./Records";
@@ -42,6 +43,9 @@ export function Shell({ onLock }: { onLock: () => void }) {
   useEffect(() => { api.firmProfile().then(setFirm).catch(() => {}); }, []);
   const [license, setLicense] = useState<LicenseStatus | null>(null);
   useEffect(() => { api.licenseStatus().then(setLicense).catch(() => {}); }, [page]);
+  const [backup, reloadBackup] = useBackupSettings();
+  useEffect(reloadBackup, [page, reloadBackup]);
+  useAutoBackup(reloadBackup);
   useEffect(() => { api.status().then((s) => setUserName(s.user_name ?? "")); }, []);
   const go = (p: Page) => { setPage(p); setMatterId(null); };
   const openMatter = (id: string) => { setPage("matters"); setMatterId(id); };
@@ -83,6 +87,7 @@ export function Shell({ onLock }: { onLock: () => void }) {
       </aside>
       <main className="min-w-0 overflow-y-auto">
         {license && <LicenseBanner status={license} onOpen={() => go("settings")} />}
+        <BackupBanner settings={backup} onOpen={() => go("settings")} />
         {page === "dashboard" && <Dashboard go={go} />}
         {page === "clients" && <Clients openMatter={openMatter} />}
         {page === "matters" && <Matters openId={matterId} onOpen={setMatterId} />}
@@ -90,7 +95,7 @@ export function Shell({ onLock }: { onLock: () => void }) {
         {page === "conflicts" && <Conflicts />}
         {page === "tasks" && <AllTasks />}
         {page === "activity" && <ActivityLog />}
-        {page === "settings" && <Settings firm={firm} onFirmChange={setFirm} license={license} onLicense={setLicense} />}
+        {page === "settings" && <Settings firm={firm} onFirmChange={setFirm} license={license} onLicense={setLicense} onBackupChange={reloadBackup} />}
       </main>
     </div>
   );
@@ -257,7 +262,7 @@ function FirmCard({ firm, onFirmChange }: { firm: FirmProfile; onFirmChange: (f:
   );
 }
 
-function Settings({ firm, onFirmChange, license, onLicense }: { firm: FirmProfile; onFirmChange: (f: FirmProfile) => void; license: LicenseStatus | null; onLicense: (s: LicenseStatus) => void }) {
+function Settings({ firm, onFirmChange, license, onLicense, onBackupChange }: { firm: FirmProfile; onFirmChange: (f: FirmProfile) => void; license: LicenseStatus | null; onLicense: (s: LicenseStatus) => void; onBackupChange: () => void }) {
   const { t, errorText } = useI18n();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -277,6 +282,7 @@ function Settings({ firm, onFirmChange, license, onLicense }: { firm: FirmProfil
     <>
       <Header title={t.nav_settings} />
       <div className="grid max-w-5xl gap-6 p-8 lg:grid-cols-2">
+        <BackupCard onChange={onBackupChange} />
         <LicenseCard status={license} onChange={onLicense} />
         <FirmCard firm={firm} onFirmChange={onFirmChange} />
         <section className="card">

@@ -1,7 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Main window: only the app's own commands",
-  "windows": ["main"],
-  "permissions": ["core:default"]
+  "description": "Main window: the app's own commands and the native folder/file picker",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "dialog:allow-open"
+  ]
 }

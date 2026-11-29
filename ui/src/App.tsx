@@ -3,13 +3,14 @@ import { api, asUiError, type UiError } from "./api";
 import { fmt, strings, type Lang, type Strings } from "./i18n";
 import { RecoveryKeyStep, Recover, Setup, Unlock } from "./screens/Auth";
 import { Shell } from "./screens/Shell";
+import { Restore } from "./screens/Backup";
 
 interface I18n { t: Strings; lang: Lang; toggleLang: () => void; errorText: (e: UiError) => string }
 const I18nContext = createContext<I18n>(null!);
 export const useI18n = () => useContext(I18nContext);
 
 type View = { name: "loading" } | { name: "setup" } | { name: "recovery-key"; key: string }
-  | { name: "unlock" } | { name: "recover" } | { name: "app" };
+  | { name: "unlock" } | { name: "recover" } | { name: "restore"; back: "unlock" | "setup" } | { name: "app" };
 
 const AUTO_LOCK_MS = 15 * 60 * 1000;
 
@@ -57,9 +58,10 @@ export default function App() {
   return (
     <I18nContext.Provider value={i18n}>
       {view.name === "loading" && <div className="grid h-full place-items-center text-slate-500">…</div>}
-      {view.name === "setup" && <Setup onCreated={(key) => setView({ name: "recovery-key", key })} />}
+      {view.name === "setup" && <Setup onCreated={(key) => setView({ name: "recovery-key", key })} onRestore={() => setView({ name: "restore", back: "setup" })} />}
+      {view.name === "restore" && <Restore onDone={() => setView({ name: "unlock" })} onBack={() => setView(view.back === "setup" ? { name: "setup" } : { name: "unlock" })} />}
       {view.name === "recovery-key" && <RecoveryKeyStep recoveryKey={view.key} onDone={() => setView({ name: "app" })} />}
-      {view.name === "unlock" && <Unlock onUnlocked={() => setView({ name: "app" })} onForgot={() => setView({ name: "recover" })} />}
+      {view.name === "unlock" && <Unlock onUnlocked={() => setView({ name: "app" })} onForgot={() => setView({ name: "recover" })} onRestore={() => setView({ name: "restore", back: "unlock" })} />}
       {view.name === "recover" && <Recover onRecovered={() => setView({ name: "app" })} onBack={() => setView({ name: "unlock" })} />}
       {view.name === "app" && <Shell onLock={lock} />}
     </I18nContext.Provider>

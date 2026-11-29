@@ -2,6 +2,7 @@
 //! migrations and audit log. No UI code lives here; the Tauri app calls this crate.
 
 pub mod audit;
+pub mod backup;
 pub mod calendar;
 pub mod conflicts;
 pub mod db;
@@ -52,6 +53,22 @@ impl DataDir {
             VaultStatus::NotCreated
         }
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct BackupSettings {
+    pub dir: Option<String>,
+    pub keep: u32,
+    pub auto: bool,
+    pub last_at: Option<i64>,
+    pub last_file: Option<String>,
+    /// An automatic backup should run now.
+    pub due: bool,
+}
+
+/// Restores a backup into an app data folder (see `backup::restore`). Done while locked.
+pub fn restore_backup(dir: &DataDir, backup_file: &Path, password: &str) -> Result<Option<PathBuf>> {
+    backup::restore(dir, backup_file, password)
 }
 
 /// Largest logo accepted, as a data URL (about 220 KB of image).
@@ -369,6 +386,86 @@ impl Session {
     /// Hearings and deadlines between two dates, plus open deadlines already past.
     pub fn agenda(&self, from: &str, to: &str, today: &str) -> Result<Vec<calendar::AgendaItem>> {
         calendar::agenda(&self.conn, from, to, today)
+    }
+
+    /// Backup settings and the date of the last backup (M10).
+    pub fn backup_settings(&self) -> Result<BackupSettings> {
+        let last_at = self.meta("backup_last_at")?.and_then(|v| v.parse().ok());
+        let dir = self.meta("backup_dir")?.filter(|d| !d.is_empty());
+        let auto = self.meta("backup_auto")?.as_deref() != Some("0");
+        Ok(BackupSettings {
+            due: auto && dir.is_some() && last_at.is_none_or(|t: i64| now_ms() - t >= backup::AUTO_INTERVAL_MS),
+            dir,
+            keep: self.meta("backup_keep")?.and_then(|v| v.parse().ok()).unwrap_or(backup::DEFAULT_KEEP),
+            auto,
+            last_at,
+            last_file: self.meta("backup_last_file")?,
+        })
+    }
+
+    /// Where automatic backups go (ideally an external drive or a synced folder), how
+    /// many to keep, and whether they run by themselves. Allowed when read-only.
+    pub fn set_backup_settings(&mut self, dir: Option<&str>, keep: u32, auto: bool) -> Result<BackupSettings> {
+        if !(1..=365).contains(&keep) {
+            return Err(Error::Validation { field: "backup_keep".into(), code: "out_of_range" });
+        }
+        let dir = dir.map(str::trim).filter(|d| !d.is_empty());
+        if let Some(d) = dir {
+            if !Path::new(d).is_absolute() {
+                return Err(Error::Validation { field: "backup_dir".into(), code: "invalid" });
+            }
+        }
+        let tx = self.conn.transaction()?;
+        for (k, v) in [("backup_dir", dir.unwrap_or("")), ("backup_keep", &keep.to_string()), ("backup_auto", if auto { "1" } else { "0" })] {
+            tx.execute("INSERT INTO app_meta (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value", (k, v))?;
+        }
+        audit::append(&tx, &self.device_id, now_ms(), audit::NewEvent {
+            actor: &self.user_id, action: "backup.settings_changed", entity: None, entity_id: None,
+            payload: Some(&serde_json::json!({ "dir": dir, "keep": keep, "auto": auto })),
+        })?;
+        tx.commit()?;
+        self.backup_settings()
+    }
+
+    /// Makes a backup now, into `dest` or the configured folder, then removes the
+    /// oldest ones beyond the number to keep. Allowed when read-only.
+    pub fn backup_now(&mut self, dest: Option<&str>) -> Result<backup::BackupInfo> {
+        let settings = self.backup_settings()?;
+        let dir = dest.map(str::to_string).or(settings.dir.clone())
+            .ok_or(Error::Validation { field: "backup_dir".into(), code: "required" })?;
+        let device_name: String = self.conn.query_row("SELECT name FROM device WHERE id = ?1", [&self.device_id], |r| r.get(0))?;
+        let firm = self.firm_profile()?.name;
+        let info = backup::write(&self.conn, &self.vault, Path::new(&dir), &device_name, &firm)?;
+        let removed = backup::prune(Path::new(&dir), &self.vault.db_id, settings.keep)?;
+        let tx = self.conn.transaction()?;
+        for (k, v) in [("backup_last_at", info.created_at.to_string()), ("backup_last_file", info.path.clone())] {
+            tx.execute("INSERT INTO app_meta (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value", (k, &v))?;
+        }
+        audit::append(&tx, &self.device_id, now_ms(), audit::NewEvent {
+            actor: &self.user_id, action: "backup.created", entity: None, entity_id: None,
+            payload: Some(&serde_json::json!({ "file": info.file_name, "bytes": info.bytes, "removed": removed })),
+        })?;
+        tx.commit()?;
+        Ok(info)
+    }
+
+    /// Runs the automatic backup when one is due. Returns it, or None when not due.
+    pub fn auto_backup_if_due(&mut self) -> Result<Option<backup::BackupInfo>> {
+        if self.backup_settings()?.due { self.backup_now(None).map(Some) } else { Ok(None) }
+    }
+
+    /// Checks a backup file of this database fully: checksum, then the copy opens with
+    /// this database's key and passes SQLite's integrity check.
+    pub fn verify_backup(&self, path: &str) -> Result<backup::Manifest> {
+        let parsed = backup::read(Path::new(path))?;
+        if parsed.manifest.db_id != self.vault.db_id {
+            return Err(Error::Validation { field: "backup".into(), code: "other_database" });
+        }
+        let tmp = std::env::temp_dir().join(format!("mizan-verify-{}.db", uuid::Uuid::now_v7()));
+        std::fs::write(&tmp, &parsed.db)?;
+        let check = backup::check_snapshot(&self.conn, &tmp, &self.vault.db_id);
+        let _ = std::fs::remove_file(&tmp);
+        check.map(|_| parsed.manifest)
     }
 
     /// Activity log: who changed what, when, on which computer.

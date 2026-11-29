@@ -167,7 +167,13 @@ shell, CI, Windows installer.
 
 ### M10. Administration
 - [ ] RBAC checked locally and on the server; device list, revoke, remote wipe.
-- [ ] Automatic encrypted backups (USB / second disk) with a tested restore.
+- [x] Automatic encrypted backups (USB, second disk or a synced folder): one
+      `.mizanbak` file per day (on unlock, hourly while open, and on lock), the last N
+      kept, each checked after writing; a red banner when none is set up or the last
+      is over 3 days old. Works while read-only.
+- [x] Restore from the unlock or first-run screen with the backup's password (then the
+      recovery key if forgotten); current data is kept aside, never deleted. Tested:
+      restore on another computer, wrong password and damaged files change nothing.
 - [ ] Optional maximum offline period.
 
 ### M11. Client portal (online only)

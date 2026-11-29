@@ -127,7 +127,10 @@ async fn recover(state: State<'_, AppState>, recovery_key: String, new_password:
 
 #[tauri::command]
 fn lock(state: State<AppState>) {
-    if let Some(s) = state.session.lock().unwrap().take() {
+    if let Some(mut s) = state.session.lock().unwrap().take() {
+        // A due automatic backup runs before the database closes; failure must not
+        // prevent locking.
+        let _ = s.auto_backup_if_due();
         let _ = s.audit("session.locked", None);
     }
 }
@@ -237,6 +240,49 @@ fn agenda(state: State<AppState>, from: String, to: String, today: String) -> Re
 }
 
 #[tauri::command]
+fn backup_settings(state: State<AppState>) -> Result<cabinet_core::BackupSettings, UiError> {
+    with_session(&state, |s| s.backup_settings())
+}
+
+#[tauri::command]
+fn set_backup_settings(state: State<AppState>, dir: Option<String>, keep: u32, auto: bool) -> Result<cabinet_core::BackupSettings, UiError> {
+    with_session(&state, |s| s.set_backup_settings(dir.as_deref(), keep, auto))
+}
+
+#[tauri::command]
+async fn backup_now(state: State<'_, AppState>, dest: Option<String>) -> Result<cabinet_core::backup::BackupInfo, UiError> {
+    with_session(&state, |s| s.backup_now(dest.as_deref()))
+}
+
+#[tauri::command]
+async fn auto_backup(state: State<'_, AppState>) -> Result<Option<cabinet_core::backup::BackupInfo>, UiError> {
+    with_session(&state, |s| s.auto_backup_if_due())
+}
+
+#[tauri::command]
+async fn verify_backup(state: State<'_, AppState>, path: String) -> Result<cabinet_core::backup::Manifest, UiError> {
+    with_session(&state, |s| s.verify_backup(&path))
+}
+
+/// What a backup file says about itself (firm, computer, date). Works while locked.
+#[tauri::command]
+fn inspect_backup(path: String) -> Result<cabinet_core::backup::Manifest, UiError> {
+    Ok(cabinet_core::backup::inspect(std::path::Path::new(&path))?)
+}
+
+/// Restores a backup while locked. Current data is kept aside, never deleted.
+#[tauri::command]
+async fn restore_backup(state: State<'_, AppState>, path: String, password: String) -> Result<Option<String>, UiError> {
+    if state.session.lock().unwrap().is_some() {
+        return Err(ui("unlocked"));
+    }
+    check_cool_down(&state)?;
+    let result = cabinet_core::restore_backup(&state.dir, std::path::Path::new(&path), &password);
+    record_result(&state, !matches!(result, Err(Error::WrongPassword)));
+    Ok(result?.map(|p| p.to_string_lossy().to_string()))
+}
+
+#[tauri::command]
 fn record_create(state: State<AppState>, entity: String, values: Map<String, Value>) -> Result<Map<String, Value>, UiError> {
     with_session(&state, |s| s.create(&entity, &values))
 }
@@ -254,6 +300,7 @@ fn record_delete(state: State<AppState>, entity: String, id: String) -> Result<(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let dir = app.path().app_data_dir().expect("app data directory");
             move_data_from_old_identifier(&dir);
@@ -261,7 +308,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            status, create_vault, unlock, recover, lock, change_password, verify_audit, activity_log, firm_profile, set_firm_profile, license_status, activate_license, conflict_run, conflict_decide, deadline_compute, agenda,
+            status, create_vault, unlock, recover, lock, change_password, verify_audit, activity_log, firm_profile, set_firm_profile, license_status, activate_license, conflict_run, conflict_decide, deadline_compute, agenda, backup_settings, set_backup_settings, backup_now, auto_backup, verify_backup, inspect_backup, restore_backup,
             schema, record_list, record_get, record_create, record_update, record_delete
         ])
         .run(tauri::generate_context!())

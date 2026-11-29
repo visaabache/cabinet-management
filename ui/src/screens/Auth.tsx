@@ -1,10 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { api, asUiError } from "../api";
 import { useI18n } from "../App";
+import { restoreLabel } from "./Backup";
 
 const MIN_PASSWORD = 10;
 
-function AuthLayout({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
+export function AuthLayout({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
   const { t, toggleLang } = useI18n();
   return (
     <div className="grid min-h-full place-items-center overflow-y-auto bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(176,141,87,.18),transparent_60%)] p-6">
@@ -63,8 +64,8 @@ function PasswordField({ id, label, value, onChange, hint, autoFocus, showStreng
   );
 }
 
-export function Setup({ onCreated }: { onCreated: (recoveryKey: string) => void }) {
-  const { t, errorText } = useI18n();
+export function Setup({ onCreated, onRestore }: { onCreated: (recoveryKey: string) => void; onRestore: () => void }) {
+  const { t, lang, errorText } = useI18n();
   const [firm, setFirm] = useState("");
   const [owner, setOwner] = useState("");
   const [device, setDevice] = useState("");
@@ -110,6 +111,7 @@ export function Setup({ onCreated }: { onCreated: (recoveryKey: string) => void 
         <PasswordField id="pw2" label={t.password_confirm} value={pw2} onChange={setPw2} />
         {error && <p className="error mb-4" role="alert">{error}</p>}
         <button className="btn-dark w-full" disabled={busy}>{busy ? t.creating : t.create}</button>
+        <button type="button" className="btn-ghost mt-2 w-full text-sm text-slate-600" onClick={onRestore}>{restoreLabel(lang)}</button>
       </form>
     </AuthLayout>
   );
@@ -150,8 +152,8 @@ export function RecoveryKeyStep({ recoveryKey, onDone }: { recoveryKey: string; 
   );
 }
 
-export function Unlock({ onUnlocked, onForgot }: { onUnlocked: () => void; onForgot: () => void }) {
-  const { t, errorText } = useI18n();
+export function Unlock({ onUnlocked, onForgot, onRestore }: { onUnlocked: () => void; onForgot: () => void; onRestore: () => void }) {
+  const { t, lang, errorText } = useI18n();
   const [pw, setPw] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -170,6 +172,7 @@ export function Unlock({ onUnlocked, onForgot }: { onUnlocked: () => void; onFor
         {error && <p className="error mb-4" role="alert">{error}</p>}
         <button className="btn-dark w-full" disabled={busy || !pw}>{busy ? t.unlocking : t.unlock}</button>
         <button type="button" className="btn-ghost mt-2 w-full text-sm text-slate-600" onClick={onForgot}>{t.forgot}</button>
+        <button type="button" className="btn-ghost w-full text-sm text-slate-600" onClick={onRestore}>{restoreLabel(lang)}</button>
       </form>
     </AuthLayout>
   );
