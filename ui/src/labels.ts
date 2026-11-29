@@ -1,0 +1,66 @@
+// Labels for record fields and choices, in Arabic and French. Field keys match the
+// entity definitions in crates/cabinet-core/src/entities.rs.
+import type { Lang } from "./i18n";
+
+type Dict = Record<string, string>;
+
+const fields: Record<Lang, Dict> = {
+  ar: {
+    kind: "النوع", name_ar: "الاسم بالعربية", name_latin: "الاسم بالحروف اللاتينية", id_type: "نوع الوثيقة",
+    id_number: "رقم الوثيقة", phone: "الهاتف", email: "البريد الإلكتروني", address: "العنوان", city: "المدينة",
+    notes: "ملاحظات", is_client: "موكل", reference: "مرجع المكتب", title: "الموضوع", client_id: "الموكل",
+    practice_area: "المجال", court: "المحكمة", court_file_no: "رقم الملف بالمحكمة", status: "الحالة",
+    lead_lawyer: "المحامي المكلف", opened_on: "تاريخ الفتح", closed_on: "تاريخ الإغلاق", matter_id: "الملف",
+    contact_id: "الشخص", role: "الصفة", due_on: "تاريخ الاستحقاق", assignee: "المكلف", work_date: "التاريخ",
+    minutes: "المدة (بالدقائق)", description: "الوصف",
+  },
+  fr: {
+    kind: "Type", name_ar: "Nom en arabe", name_latin: "Nom en lettres latines", id_type: "Type de pièce",
+    id_number: "N° de pièce", phone: "Téléphone", email: "E-mail", address: "Adresse", city: "Ville",
+    notes: "Notes", is_client: "Client", reference: "Référence cabinet", title: "Objet", client_id: "Client",
+    practice_area: "Domaine", court: "Juridiction", court_file_no: "N° de dossier au tribunal", status: "Statut",
+    lead_lawyer: "Avocat responsable", opened_on: "Date d'ouverture", closed_on: "Date de clôture", matter_id: "Dossier",
+    contact_id: "Personne", role: "Qualité", due_on: "Échéance", assignee: "Responsable", work_date: "Date",
+    minutes: "Durée (minutes)", description: "Description",
+  },
+};
+
+const choices: Record<Lang, Dict> = {
+  ar: {
+    person: "شخص ذاتي", organization: "شخص معنوي (شركة، مؤسسة)",
+    cin: "البطاقة الوطنية", passport: "جواز السفر", residence: "بطاقة الإقامة", rc: "السجل التجاري", ice: "المعرف الموحد للمقاولة", other: "أخرى",
+    family: "قانون الأسرة", "real-estate": "القانون العقاري", compensation: "دعاوى التعويض", criminal: "القانون الجنائي",
+    labor: "قانون الشغل", commercial: "القانون التجاري", corporate: "قانون الشركات", civil: "القانون المدني",
+    administrative: "المنازعات الإدارية", arbitration: "التحكيم والوساطة", digital: "القانون الرقمي", diaspora: "الجالية المغربية",
+    open: "مفتوح", pending: "معلّق", closed: "مغلق",
+    client: "موكل", adverse: "خصم", adverse_counsel: "محامي الخصم", third_party: "طرف ثالث", witness: "شاهد", expert: "خبير",
+    todo: "للإنجاز", done: "منجز",
+  },
+  fr: {
+    person: "Personne physique", organization: "Personne morale (société…)",
+    cin: "CIN", passport: "Passeport", residence: "Carte de séjour", rc: "Registre de commerce", ice: "ICE", other: "Autre",
+    family: "Droit de la famille", "real-estate": "Immobilier", compensation: "Indemnisation", criminal: "Pénal",
+    labor: "Droit du travail", commercial: "Commercial", corporate: "Sociétés", civil: "Civil",
+    administrative: "Administratif", arbitration: "Arbitrage et médiation", digital: "Numérique", diaspora: "MRE",
+    open: "Ouvert", pending: "En attente", closed: "Clôturé",
+    client: "Client", adverse: "Partie adverse", adverse_counsel: "Avocat adverse", third_party: "Tiers", witness: "Témoin", expert: "Expert",
+    todo: "À faire", done: "Fait",
+  },
+};
+
+const validation: Record<Lang, Dict> = {
+  ar: {
+    required: "هذه الخانة إجبارية.", invalid: "القيمة غير صحيحة.", invalid_choice: "اختيار غير صالح.", invalid_date: "تاريخ غير صحيح.",
+    too_long: "النص طويل جداً.", out_of_range: "القيمة خارج الحدود المسموحة.", not_found: "العنصر المختار غير موجود.",
+    duplicate: "هذا الشخص مضاف بنفس الصفة.", before_opened: "تاريخ الإغلاق قبل تاريخ الفتح.", unknown_field: "خانة غير معروفة.",
+  },
+  fr: {
+    required: "Champ obligatoire.", invalid: "Valeur invalide.", invalid_choice: "Choix invalide.", invalid_date: "Date invalide.",
+    too_long: "Texte trop long.", out_of_range: "Valeur hors limites.", not_found: "Élément introuvable.",
+    duplicate: "Cette personne est déjà ajoutée avec cette qualité.", before_opened: "Clôture antérieure à l'ouverture.", unknown_field: "Champ inconnu.",
+  },
+};
+
+export const fieldLabel = (lang: Lang, f: string) => fields[lang][f] ?? f;
+export const choiceLabel = (lang: Lang, c: string) => choices[lang][c] ?? c;
+export const validationText = (lang: Lang, code: string) => validation[lang][code] ?? validation[lang].invalid;

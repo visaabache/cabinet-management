@@ -7,12 +7,12 @@ const MIN_PASSWORD = 10;
 function AuthLayout({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
   const { t, toggleLang } = useI18n();
   return (
-    <div className="grid min-h-full place-items-center bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(176,141,87,.18),transparent_60%)] p-6">
-      <div className="w-full max-w-[440px] rounded-[20px] border border-line bg-white p-8 shadow-[0_18px_50px_-18px_rgba(14,27,44,.35)]">
+    <div className="grid min-h-full place-items-center overflow-y-auto bg-[radial-gradient(1000px_480px_at_85%_-10%,rgba(176,141,87,.18),transparent_60%)] p-6">
+      <div className="w-full max-w-[440px] rounded-[20px] border border-line bg-white px-8 py-6 shadow-[0_18px_50px_-18px_rgba(14,27,44,.35)]">
         <div className="-mt-2 mb-2 flex justify-end">
           <button type="button" className="btn-ghost h-8 px-3 text-sm" onClick={toggleLang}>{t.lang_switch}</button>
         </div>
-        <img src="/logo-full.png" alt={t.app_name} className="mx-auto mb-6 h-32 w-auto" />
+        <img src="/logo-full.png" alt={t.app_name} className="mx-auto mb-4 h-24 w-auto" />
         <p className="sr-only">{t.app_sub}</p>
         <h1 className="mb-1 text-xl font-bold">{title}</h1>
         <p className="mb-6 text-slate-600">{intro}</p>
@@ -63,6 +63,7 @@ function PasswordField({ id, label, value, onChange, hint, autoFocus, showStreng
 
 export function Setup({ onCreated }: { onCreated: (recoveryKey: string) => void }) {
   const { t, errorText } = useI18n();
+  const [owner, setOwner] = useState("");
   const [device, setDevice] = useState("");
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
@@ -74,13 +75,18 @@ export function Setup({ onCreated }: { onCreated: (recoveryKey: string) => void 
     if (pw.length < MIN_PASSWORD) return setError(t.err_weak_password);
     if (pw !== pw2) return setError(t.passwords_differ);
     setBusy(true); setError("");
-    try { onCreated(await api.createVault(pw, device)); }
+    try { onCreated(await api.createVault(pw, device, owner)); }
     catch (err) { setError(errorText(asUiError(err))); setBusy(false); }
   }
 
   return (
     <AuthLayout title={t.setup_title} intro={t.setup_intro}>
       <form onSubmit={submit} noValidate>
+        <div className="mb-4">
+          <label className="label" htmlFor="owner">{t.owner_name}</label>
+          <input id="owner" className="field" value={owner} onChange={(e) => setOwner(e.target.value)} maxLength={80} autoFocus />
+          <p className="hint">{t.owner_name_hint}</p>
+        </div>
         <div className="mb-4">
           <label className="label" htmlFor="device">{t.device_name}</label>
           <input id="device" className="field" value={device} onChange={(e) => setDevice(e.target.value)} maxLength={60} />

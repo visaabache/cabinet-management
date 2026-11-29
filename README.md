@@ -12,6 +12,11 @@ computer is encrypted.
 **M0 — Foundations** (done): encrypted database, password and recovery key,
 tamper-evident audit log, Arabic interface shell.
 
+**M1 — Clients, matters, tasks** (done): contacts and clients, matters with parties,
+tasks and time spent, search; every change queued for sync and audited.
+
+Next: M2 conflict-of-interest check, then M9 office-network sync.
+
 ## Stack (all free and open source — see ADR-0006)
 
 - Tauri 2 (Rust) desktop shell

@@ -15,7 +15,7 @@ fn setup() -> (tempfile::TempDir, DataDir) {
 fn first_run_creates_an_encrypted_database() {
     let (_t, dir) = setup();
     assert_eq!(dir.status(), VaultStatus::NotCreated);
-    let (session, recovery) = create(&dir, PW, "Office PC", KdfParams::TEST).unwrap();
+    let (session, recovery) = create(&dir, PW, "Office PC", "Me Abache", KdfParams::TEST).unwrap();
     assert_eq!(dir.status(), VaultStatus::Locked);
     assert!(!recovery.as_str().is_empty());
     drop(session);
@@ -35,7 +35,7 @@ fn first_run_creates_an_encrypted_database() {
 #[test]
 fn unlock_with_password_and_refuse_wrong_password() {
     let (_t, dir) = setup();
-    let (s, _) = create(&dir, PW, "PC", KdfParams::TEST).unwrap();
+    let (s, _) = create(&dir, PW, "PC", "Me Abache", KdfParams::TEST).unwrap();
     let device = s.device_id.clone();
     drop(s);
 
@@ -47,7 +47,7 @@ fn unlock_with_password_and_refuse_wrong_password() {
 #[test]
 fn weak_password_is_refused_and_nothing_is_created() {
     let (_t, dir) = setup();
-    assert!(matches!(create(&dir, "short", "PC", KdfParams::TEST), Err(Error::WeakPassword { .. })));
+    assert!(matches!(create(&dir, "short", "PC", "Me Abache", KdfParams::TEST), Err(Error::WeakPassword { .. })));
     assert_eq!(dir.status(), VaultStatus::NotCreated);
     assert!(!dir.db_path().exists());
 }
@@ -55,14 +55,14 @@ fn weak_password_is_refused_and_nothing_is_created() {
 #[test]
 fn second_setup_in_same_folder_is_refused() {
     let (_t, dir) = setup();
-    drop(create(&dir, PW, "PC", KdfParams::TEST).unwrap());
-    assert!(matches!(create(&dir, PW, "PC", KdfParams::TEST), Err(Error::VaultExists)));
+    drop(create(&dir, PW, "PC", "Me Abache", KdfParams::TEST).unwrap());
+    assert!(matches!(create(&dir, PW, "PC", "Me Abache", KdfParams::TEST), Err(Error::VaultExists)));
 }
 
 #[test]
 fn recovery_key_resets_the_password() {
     let (_t, dir) = setup();
-    let (s, recovery) = create(&dir, PW, "PC", KdfParams::TEST).unwrap();
+    let (s, recovery) = create(&dir, PW, "PC", "Me Abache", KdfParams::TEST).unwrap();
     let key = recovery.as_str().to_string();
     drop(s);
 
@@ -78,7 +78,7 @@ fn recovery_key_resets_the_password() {
 #[test]
 fn bad_recovery_keys_are_refused() {
     let (_t, dir) = setup();
-    let (s, recovery) = create(&dir, PW, "PC", KdfParams::TEST).unwrap();
+    let (s, recovery) = create(&dir, PW, "PC", "Me Abache", KdfParams::TEST).unwrap();
     drop(s);
 
     // A typo is caught by the check characters.
@@ -91,7 +91,7 @@ fn bad_recovery_keys_are_refused() {
 
     // A well-formed key from another vault is a wrong key, not a format error.
     let (_t2, other_dir) = setup();
-    let (s2, other) = create(&other_dir, PW, "PC", KdfParams::TEST).unwrap();
+    let (s2, other) = create(&other_dir, PW, "PC", "Me Abache", KdfParams::TEST).unwrap();
     drop(s2);
     assert!(matches!(recover(&dir, other.as_str(), "a brand new password"), Err(Error::WrongRecoveryKey)));
 
@@ -102,7 +102,7 @@ fn bad_recovery_keys_are_refused() {
 #[test]
 fn change_password() {
     let (_t, dir) = setup();
-    let (mut s, _) = create(&dir, PW, "PC", KdfParams::TEST).unwrap();
+    let (mut s, _) = create(&dir, PW, "PC", "Me Abache", KdfParams::TEST).unwrap();
     assert!(matches!(s.change_password("not the password", "another long password"), Err(Error::WrongPassword)));
     s.change_password(PW, "another long password").unwrap();
     drop(s);
@@ -113,7 +113,7 @@ fn change_password() {
 #[test]
 fn migrations_are_idempotent() {
     let (_t, dir) = setup();
-    let (mut s, _) = create(&dir, PW, "PC", KdfParams::TEST).unwrap();
+    let (mut s, _) = create(&dir, PW, "PC", "Me Abache", KdfParams::TEST).unwrap();
     assert_eq!(db::migrate(&mut s.conn).unwrap(), db::latest_version());
     assert_eq!(db::migrate(&mut s.conn).unwrap(), db::latest_version());
     let tables: i64 = s
@@ -126,8 +126,8 @@ fn migrations_are_idempotent() {
 #[test]
 fn audit_log_is_chained_and_verifies() {
     let (_t, dir) = setup();
-    let (s, _) = create(&dir, PW, "PC", KdfParams::TEST).unwrap();
-    s.audit("lawyer-1", "matter.viewed", Some(&serde_json::json!({ "b": 2, "a": 1 }))).unwrap();
+    let (s, _) = create(&dir, PW, "PC", "Me Abache", KdfParams::TEST).unwrap();
+    s.audit("matter.viewed", Some(&serde_json::json!({ "b": 2, "a": 1 }))).unwrap();
     drop(s);
     let s = unlock(&dir, PW).unwrap(); // unlocking is itself audited
 
@@ -140,7 +140,7 @@ fn audit_log_is_chained_and_verifies() {
 #[test]
 fn audit_log_refuses_updates_and_deletes() {
     let (_t, dir) = setup();
-    let (s, _) = create(&dir, PW, "PC", KdfParams::TEST).unwrap();
+    let (s, _) = create(&dir, PW, "PC", "Me Abache", KdfParams::TEST).unwrap();
     assert!(s.conn.execute("DELETE FROM audit_event", []).is_err());
     assert!(s.conn.execute("UPDATE audit_event SET actor = 'someone else'", []).is_err());
     // The one permitted update: the sync server stamping server_seq once.
@@ -152,9 +152,9 @@ fn audit_log_refuses_updates_and_deletes() {
 #[test]
 fn tampering_is_detected() {
     let (_t, dir) = setup();
-    let (s, _) = create(&dir, PW, "PC", KdfParams::TEST).unwrap();
+    let (s, _) = create(&dir, PW, "PC", "Me Abache", KdfParams::TEST).unwrap();
     for i in 0..5 {
-        s.audit("lawyer-1", "document.opened", Some(&serde_json::json!({ "n": i }))).unwrap();
+        s.audit("document.opened", Some(&serde_json::json!({ "n": i }))).unwrap();
     }
     assert!(s.verify_audit().unwrap().ok);
 
@@ -190,9 +190,9 @@ fn tampering_is_detected() {
 #[test]
 fn deleting_an_event_is_detected() {
     let (_t, dir) = setup();
-    let (s, _) = create(&dir, PW, "PC", KdfParams::TEST).unwrap();
+    let (s, _) = create(&dir, PW, "PC", "Me Abache", KdfParams::TEST).unwrap();
     for _ in 0..5 {
-        s.audit("lawyer-1", "document.opened", None).unwrap();
+        s.audit("document.opened", None).unwrap();
     }
     s.conn.execute_batch("DROP TRIGGER audit_event_no_delete;").unwrap();
     s.conn.execute("DELETE FROM audit_event WHERE device_seq = 4", []).unwrap();
@@ -206,9 +206,9 @@ fn deleting_an_event_is_detected() {
 #[test]
 fn truncating_the_tail_needs_the_server_copy_to_detect() {
     let (_t, dir) = setup();
-    let (s, _) = create(&dir, PW, "PC", KdfParams::TEST).unwrap();
+    let (s, _) = create(&dir, PW, "PC", "Me Abache", KdfParams::TEST).unwrap();
     for _ in 0..3 {
-        s.audit("lawyer-1", "document.opened", None).unwrap();
+        s.audit("document.opened", None).unwrap();
     }
     s.conn.execute_batch("DROP TRIGGER audit_event_no_delete;").unwrap();
     s.conn.execute("DELETE FROM audit_event WHERE device_seq >= 3", []).unwrap();
@@ -226,8 +226,8 @@ fn payload_hash_ignores_key_order() {
 fn vault_belongs_to_its_database() {
     let (_t, dir_a) = setup();
     let (_t2, dir_b) = setup();
-    drop(create(&dir_a, PW, "A", KdfParams::TEST).unwrap());
-    drop(create(&dir_b, PW, "B", KdfParams::TEST).unwrap());
+    drop(create(&dir_a, PW, "A", "Me Abache", KdfParams::TEST).unwrap());
+    drop(create(&dir_b, PW, "B", "Me Abache", KdfParams::TEST).unwrap());
     // Swap in vault B next to database A: the key is wrong for this database.
     std::fs::copy(dir_b.vault_path(), dir_a.vault_path()).unwrap();
     assert!(matches!(unlock(&dir_a, PW), Err(Error::DatabaseKeyMismatch)));

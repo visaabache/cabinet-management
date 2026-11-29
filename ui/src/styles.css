@@ -20,17 +20,21 @@
 html, body, #root { height: 100%; }
 body { @apply bg-paper text-navy antialiased; font-family: var(--font-sans); }
 
-.field { @apply w-full rounded-[10px] border border-line-strong bg-white px-3 py-2.5 outline-none transition; }
-.field:focus { @apply border-brass ring-3 ring-brass/30; }
 @utility btn { @apply inline-flex h-10 items-center justify-center gap-2 rounded-[10px] px-4 font-semibold transition disabled:cursor-progress disabled:opacity-60; }
-.btn-primary { @apply btn bg-brass text-[#1b1408] hover:bg-[#a3804b]; }
-.btn-dark { @apply btn bg-navy text-white hover:bg-navy-2; }
-.btn-outline { @apply btn border border-line-strong bg-white hover:bg-paper; }
-.btn-ghost { @apply btn hover:bg-paper; }
-.card { @apply rounded-[14px] border border-line bg-white p-6 shadow-sm; }
-.label { @apply mb-1.5 block text-sm font-semibold; }
-.hint { @apply mt-1.5 text-[13px] text-slate-500; }
-.error { @apply rounded-[10px] border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800; }
+
+/* In the components layer so utility classes (ps-10, w-auto, ...) can override them. */
+@layer components {
+  .field { @apply w-full rounded-[10px] border border-line-strong bg-white px-3 py-2.5 outline-none transition; }
+  .field:focus { @apply border-brass ring-3 ring-brass/30; }
+  .btn-primary { @apply btn bg-brass text-[#1b1408] hover:bg-[#a3804b]; }
+  .btn-dark { @apply btn bg-navy text-white hover:bg-navy-2; }
+  .btn-outline { @apply btn border border-line-strong bg-white hover:bg-paper; }
+  .btn-ghost { @apply btn hover:bg-paper; }
+  .card { @apply rounded-[14px] border border-line bg-white p-6 shadow-sm; }
+  .label { @apply mb-1.5 block text-sm font-semibold; }
+  .hint { @apply mt-1.5 text-[13px] text-slate-500; }
+  .error { @apply rounded-[10px] border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800; }
+}
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 

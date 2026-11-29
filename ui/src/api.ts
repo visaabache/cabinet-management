@@ -2,13 +2,13 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export type VaultStatus = "not_created" | "locked";
-export interface Status { status: VaultStatus; unlocked: boolean; device_id: string | null }
+export interface Status { status: VaultStatus; unlocked: boolean; device_id: string | null; user_name: string | null }
 export interface VerifyReport { events: number; devices: number; ok: boolean; problem: [string, number, string] | null }
 export interface UiError { code: string; detail: string | null }
 
 export const api = {
   status: () => invoke<Status>("status"),
-  createVault: (password: string, deviceName: string) => invoke<string>("create_vault", { password, deviceName }),
+  createVault: (password: string, deviceName: string, ownerName: string) => invoke<string>("create_vault", { password, deviceName, ownerName }),
   unlock: (password: string) => invoke<void>("unlock", { password }),
   recover: (recoveryKey: string, newPassword: string) => invoke<void>("recover", { recoveryKey, newPassword }),
   lock: () => invoke<void>("lock"),

@@ -18,6 +18,12 @@ pub enum Error {
     CorruptVault(String),
     #[error("the database could not be opened with this key")]
     DatabaseKeyMismatch,
+    #[error("invalid value for {field}: {code}")]
+    Validation { field: String, code: &'static str },
+    #[error("record not found")]
+    NotFound,
+    #[error("this record is still used by {by}")]
+    InUse { by: &'static str },
     #[error("database error: {0}")]
     Db(#[from] rusqlite::Error),
     #[error("file error: {0}")]

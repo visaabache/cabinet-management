@@ -3,10 +3,13 @@
 
 pub mod audit;
 pub mod db;
+pub mod entities;
 pub mod error;
+pub mod hlc;
+pub mod normalize;
 pub mod vault;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -52,6 +55,9 @@ impl DataDir {
 pub struct Session {
     pub conn: Connection,
     pub device_id: String,
+    /// The person this installation belongs to; recorded as the actor of every change.
+    pub user_id: String,
+    pub user_name: String,
     vault: VaultFile,
     dir: DataDir,
 }
@@ -62,13 +68,13 @@ pub fn now_ms() -> i64 {
 
 /// First run: creates the vault and the encrypted database. Returns the session and the
 /// recovery key, which must be shown to the user exactly once.
-pub fn create(dir: &DataDir, password: &str, device_name: &str, kdf: KdfParams) -> Result<(Session, RecoveryKey)> {
+pub fn create(dir: &DataDir, password: &str, device_name: &str, owner_name: &str, kdf: KdfParams) -> Result<(Session, RecoveryKey)> {
     if dir.vault_path().exists() || dir.db_path().exists() {
         return Err(Error::VaultExists);
     }
     std::fs::create_dir_all(&dir.0)?;
     let (vault, dek, recovery) = VaultFile::create(password, kdf)?;
-    let result = create_database(dir, vault, &dek, device_name);
+    let result = create_database(dir, vault, &dek, device_name, owner_name);
     if result.is_err() {
         // Do not leave a half-created database behind: it would block a retry.
         for suffix in ["", "-wal", "-shm"] {
@@ -78,17 +84,23 @@ pub fn create(dir: &DataDir, password: &str, device_name: &str, kdf: KdfParams) 
     result.map(|session| (session, recovery))
 }
 
-fn create_database(dir: &DataDir, vault: VaultFile, dek: &vault::Dek, device_name: &str) -> Result<Session> {
+fn create_database(dir: &DataDir, vault: VaultFile, dek: &vault::Dek, device_name: &str, owner_name: &str) -> Result<Session> {
     let mut conn = db::open_encrypted(&dir.db_path(), dek)?;
     db::migrate(&mut conn)?;
     let device_id = uuid::Uuid::now_v7().to_string();
+    let user_id = uuid::Uuid::now_v7().to_string();
+    let owner_name = owner_name.trim();
+    let owner_name = if owner_name.is_empty() { "Owner" } else { owner_name };
     let now = now_ms();
     {
         let tx = conn.transaction()?;
         tx.execute("INSERT INTO device (id, name, created_at) VALUES (?1, ?2, ?3)", (&device_id, device_name, now))?;
-        tx.execute("INSERT INTO app_meta (key, value) VALUES ('device_id', ?1), ('db_id', ?2)", (&device_id, &vault.db_id))?;
+        tx.execute(
+            "INSERT INTO app_meta (key, value) VALUES ('device_id', ?1), ('db_id', ?2), ('user_id', ?3), ('user_name', ?4)",
+            (&device_id, &vault.db_id, &user_id, owner_name),
+        )?;
         audit::append(&tx, &device_id, now, audit::NewEvent {
-            actor: "local-admin",
+            actor: &user_id,
             action: "vault.created",
             entity: Some("device"),
             entity_id: Some(&device_id),
@@ -99,14 +111,14 @@ fn create_database(dir: &DataDir, vault: VaultFile, dek: &vault::Dek, device_nam
     // Save the vault only once the database exists, so a failure leaves no vault
     // pointing at a missing database.
     vault.save(&dir.vault_path())?;
-    Ok(Session { conn, device_id, vault, dir: dir.clone() })
+    Ok(Session { conn, device_id, user_id, user_name: owner_name.to_string(), vault, dir: dir.clone() })
 }
 
 pub fn unlock(dir: &DataDir, password: &str) -> Result<Session> {
     let vault = VaultFile::load(&dir.vault_path())?;
     let dek = vault.unlock_with_password(password)?;
     let session = open_session(dir, vault, &dek)?;
-    session.audit("local-user", "session.unlocked", None)?;
+    session.audit("session.unlocked", None)?;
     Ok(session)
 }
 
@@ -117,7 +129,7 @@ pub fn recover(dir: &DataDir, recovery_key: &str, new_password: &str) -> Result<
     vault.set_password(&dek, new_password)?;
     let session = open_session(dir, vault, &dek)?;
     session.vault.save(&dir.vault_path())?;
-    session.audit("local-user", "vault.recovered", None)?;
+    session.audit("vault.recovered", None)?;
     Ok(session)
 }
 
@@ -128,8 +140,13 @@ fn open_session(dir: &DataDir, vault: VaultFile, dek: &vault::Dek) -> Result<Ses
     if db_id != vault.db_id {
         return Err(Error::CorruptVault("vault does not belong to this database".into()));
     }
-    let device_id: String = conn.query_row("SELECT value FROM app_meta WHERE key = 'device_id'", [], |r| r.get(0))?;
-    Ok(Session { conn, device_id, vault, dir: dir.clone() })
+    let meta = |key: &str| -> Result<Option<String>> {
+        Ok(conn.query_row("SELECT value FROM app_meta WHERE key = ?1", [key], |r| r.get(0)).optional()?)
+    };
+    let device_id = meta("device_id")?.ok_or_else(|| Error::CorruptVault("device id missing".into()))?;
+    let user_id = meta("user_id")?.unwrap_or_else(|| "owner".to_string());
+    let user_name = meta("user_name")?.unwrap_or_else(|| "Owner".to_string());
+    Ok(Session { conn, device_id, user_id, user_name, vault, dir: dir.clone() })
 }
 
 impl Session {
@@ -139,14 +156,38 @@ impl Session {
         vault.set_password(&dek, new_password)?;
         vault.save(&self.dir.vault_path())?;
         self.vault = vault;
-        self.audit("local-user", "vault.password_changed", None)?;
+        self.audit("vault.password_changed", None)?;
         Ok(())
     }
 
-    pub fn audit(&self, actor: &str, action: &str, payload: Option<&serde_json::Value>) -> Result<audit::AuditEvent> {
+    /// Records an event by this installation's owner.
+    pub fn audit(&self, action: &str, payload: Option<&serde_json::Value>) -> Result<audit::AuditEvent> {
         audit::append(&self.conn, &self.device_id, now_ms(), audit::NewEvent {
-            actor, action, entity: None, entity_id: None, payload,
+            actor: &self.user_id, action, entity: None, entity_id: None, payload,
         })
+    }
+
+    pub fn create(&mut self, entity: &str, input: &serde_json::Map<String, serde_json::Value>) -> Result<serde_json::Map<String, serde_json::Value>> {
+        let ctx = entities::Ctx { device_id: &self.device_id, actor: &self.user_id };
+        entities::create(&mut self.conn, &ctx, entity, input)
+    }
+
+    pub fn update(&mut self, entity: &str, id: &str, changes: &serde_json::Map<String, serde_json::Value>) -> Result<serde_json::Map<String, serde_json::Value>> {
+        let ctx = entities::Ctx { device_id: &self.device_id, actor: &self.user_id };
+        entities::update(&mut self.conn, &ctx, entity, id, changes)
+    }
+
+    pub fn delete(&mut self, entity: &str, id: &str) -> Result<()> {
+        let ctx = entities::Ctx { device_id: &self.device_id, actor: &self.user_id };
+        entities::delete(&mut self.conn, &ctx, entity, id)
+    }
+
+    pub fn get(&self, entity: &str, id: &str) -> Result<Option<serde_json::Map<String, serde_json::Value>>> {
+        entities::get(&self.conn, entity, id)
+    }
+
+    pub fn list(&self, entity: &str, query: &entities::ListQuery) -> Result<Vec<serde_json::Map<String, serde_json::Value>>> {
+        entities::list(&self.conn, entity, query)
     }
 
     pub fn verify_audit(&self) -> Result<audit::VerifyReport> {

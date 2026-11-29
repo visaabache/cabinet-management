@@ -1,9 +1,10 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, asUiError, type VerifyReport } from "../api";
 import { useI18n } from "../App";
 import { fmt, type Strings } from "../i18n";
+import { AllTasks, Clients, Matters, Overview } from "./Records";
 
-type Page = "dashboard" | "settings";
+type Page = "dashboard" | "clients" | "matters" | "tasks" | "settings";
 
 const icons: Record<string, ReactNode> = {
   dashboard: <path d="M3 12l9-8 9 8M5 10v10h14V10" />,
@@ -12,6 +13,7 @@ const icons: Record<string, ReactNode> = {
   calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>,
   conflicts: <><path d="M12 3l9 16H3z" /><path d="M12 10v4M12 17v.5" /></>,
   documents: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></>,
+  tasks: <><path d="M9 6h11M9 12h11M9 18h11" /><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" /></>,
   billing: <><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10h18M7 15h4" /></>,
   settings: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>,
   lock: <><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></>,
@@ -23,8 +25,6 @@ function Icon({ name, className = "h-[18px] w-[18px]" }: { name: string; classNa
 
 // Modules planned in PLAN.md; enabled as each milestone ships.
 const upcoming: { key: string; label: keyof Strings; milestone: string }[] = [
-  { key: "clients", label: "nav_clients", milestone: "M1" },
-  { key: "matters", label: "nav_matters", milestone: "M1" },
   { key: "conflicts", label: "nav_conflicts", milestone: "M2" },
   { key: "calendar", label: "nav_calendar", milestone: "M6" },
   { key: "documents", label: "nav_documents", milestone: "M5" },
@@ -34,6 +34,11 @@ const upcoming: { key: string; label: keyof Strings; milestone: string }[] = [
 export function Shell({ onLock }: { onLock: () => void }) {
   const { t, toggleLang } = useI18n();
   const [page, setPage] = useState<Page>("dashboard");
+  const [matterId, setMatterId] = useState<string | null>(null);
+  const [userName, setUserName] = useState("");
+  useEffect(() => { api.status().then((s) => setUserName(s.user_name ?? "")); }, []);
+  const go = (p: Page) => { setPage(p); setMatterId(null); };
+  const openMatter = (id: string) => { setPage("matters"); setMatterId(id); };
 
   const navItem = (key: string, label: string, opts: { active?: boolean; disabled?: boolean; onClick?: () => void; badge?: string }) => (
     <button key={key} type="button" disabled={opts.disabled} onClick={opts.onClick}
@@ -54,17 +59,25 @@ export function Shell({ onLock }: { onLock: () => void }) {
           <div><b className="block leading-tight">{t.app_name}</b><small className="text-brass-2">{t.app_sub}</small></div>
         </div>
         <nav className="flex flex-col gap-0.5">
-          {navItem("dashboard", t.nav_dashboard, { active: page === "dashboard", onClick: () => setPage("dashboard") })}
+          {navItem("dashboard", t.nav_dashboard, { active: page === "dashboard", onClick: () => go("dashboard") })}
+          {navItem("clients", t.nav_clients, { active: page === "clients", onClick: () => go("clients") })}
+          {navItem("matters", t.nav_matters, { active: page === "matters", onClick: () => go("matters") })}
+          {navItem("tasks", t.nav_tasks, { active: page === "tasks", onClick: () => go("tasks") })}
           {upcoming.map((m) => navItem(m.key, t[m.label] as string, { disabled: true, badge: t.soon }))}
         </nav>
         <div className="mt-auto flex flex-col gap-0.5 border-t border-white/10 pt-3">
-          {navItem("settings", t.nav_settings, { active: page === "settings", onClick: () => setPage("settings") })}
+          {userName && <p className="px-3 pb-2 text-sm"><small className="block text-[#8b97a8]">{t.signed_in_as}</small><b className="text-white">{userName}</b></p>}
+          {navItem("settings", t.nav_settings, { active: page === "settings", onClick: () => go("settings") })}
           {navItem("lock", t.lock, { onClick: onLock })}
           <button type="button" onClick={toggleLang} className="px-3 py-2 text-start text-sm text-[#c9d2de] hover:text-white">{t.lang_switch}</button>
         </div>
       </aside>
       <main className="min-w-0 overflow-y-auto">
-        {page === "dashboard" ? <Dashboard /> : <Settings />}
+        {page === "dashboard" && <Dashboard go={go} />}
+        {page === "clients" && <Clients openMatter={openMatter} />}
+        {page === "matters" && <Matters openId={matterId} onOpen={setMatterId} />}
+        {page === "tasks" && <AllTasks />}
+        {page === "settings" && <Settings />}
       </main>
     </div>
   );
@@ -79,12 +92,13 @@ function Header({ title, sub }: { title: string; sub?: string }) {
   );
 }
 
-function Dashboard() {
+function Dashboard({ go }: { go: (p: Page) => void }) {
   const { t } = useI18n();
   return (
     <>
       <Header title={t.welcome} sub={t.welcome_intro} />
-      <div className="max-w-5xl p-8">
+      <Overview go={go} />
+      <div className="max-w-5xl px-8 pb-8">
         <div className="mb-6 flex flex-wrap gap-2">
           <span className="inline-flex items-center gap-2 rounded-full bg-green-50 px-3 py-1 text-sm font-semibold text-green-800"><span className="h-2 w-2 rounded-full bg-green-600" />{t.offline_badge}</span>
           <span className="inline-flex items-center gap-2 rounded-full bg-brass-soft px-3 py-1 text-sm font-semibold text-[#8a6a3a]"><Icon name="lock" className="h-4 w-4" />{t.encrypted_badge}</span>

@@ -7,7 +7,10 @@ use crate::error::{Error, Result};
 use crate::vault::Dek;
 
 /// Ordered schema migrations. Never edit a migration that has shipped; add a new one.
-const MIGRATIONS: &[(i64, &str)] = &[(1, include_str!("../migrations/0001_foundation.sql"))];
+const MIGRATIONS: &[(i64, &str)] = &[
+    (1, include_str!("../migrations/0001_foundation.sql")),
+    (2, include_str!("../migrations/0002_core_entities.sql")),
+];
 
 /// Opens (or creates) the SQLCipher database with the raw 256-bit key and checks that
 /// the key is right before returning.

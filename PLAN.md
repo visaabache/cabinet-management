@@ -87,9 +87,16 @@ shell, CI, Windows installer.
 - [x] CI runs the tests on Linux and Windows and produces a Windows installer.
 
 ### M1. Local core: matters, contacts, clients, tasks, time entries, audit
-- [ ] Create, edit, delete (tombstone) with no network.
-- [ ] Every change writes an outbox operation and an audit event in the same transaction.
-- [ ] Search across clients and matters.
+- [x] Create, edit, delete (tombstone) with no network: contacts/clients, matters,
+      matter parties, tasks, time entries.
+- [x] Every change writes an outbox operation and an audit event in the same transaction;
+      failed validation writes neither. Client data stays out of the audit log (hash only).
+- [x] Field-level versions on every change (hybrid logical clock), ready for M9 merge.
+- [x] Search across clients and matters, ignoring Arabic spelling variants and French accents.
+- Note: real sync-conflict tests come with M9; M1 tests that concurrent edits to
+  different fields carry separate versions.
+- Each installation has one owner (named at setup), recorded as the actor of every change.
+  Per-person logins on shared computers come with M10 user accounts if needed.
 
 ### M2. Conflict-of-interest check
 - [ ] Matches across names, aliases and identifiers; fuzzy matching in Arabic and Latin
