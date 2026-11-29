@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { useI18n } from "../App";
 import type { Lang } from "../i18n";
+import { PageHeader } from "./Records";
 
 interface LogEntry {
   at: number; action: string; actor_id: string; actor_name: string | null; device_id: string; device_name: string | null;
@@ -57,7 +58,7 @@ export function ActivityLog({ entityId, embedded }: { entityId?: string; embedde
   const table = (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
-        <thead className="text-slate-500">
+        <thead className="text-muted">
           <tr className="border-b border-line">
             {["when", "who", "computer", "what", "record"].map((k) => <th key={k} className="px-4 py-2.5 text-start font-semibold">{w[k]}</th>)}
           </tr>
@@ -69,10 +70,10 @@ export function ActivityLog({ entityId, embedded }: { entityId?: string; embedde
               <td className="px-4 py-2.5 font-medium">{e.actor_name ?? e.actor_id}</td>
               <td className="px-4 py-2.5">
                 {e.device_name ?? "—"}
-                <small className="ms-1.5 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600" title={e.device_id} dir="ltr">{shortId(e.device_id)}</small>
+                <small className="ms-1.5 rounded bg-navy/[0.05] px-1.5 py-0.5 font-mono text-[11px] text-ink-soft" title={e.device_id} dir="ltr">{shortId(e.device_id)}</small>
               </td>
               <td className="px-4 py-2.5">{describe(e, w)}</td>
-              <td className="px-4 py-2.5 text-slate-600">{e.entity ? (e.record_label ?? <i>{w.deleted}</i>) : "—"}</td>
+              <td className="px-4 py-2.5 text-ink-soft">{e.entity ? (e.record_label ?? <i>{w.deleted}</i>) : "—"}</td>
             </tr>
           ))}
         </tbody>
@@ -95,11 +96,8 @@ export function ActivityLog({ entityId, embedded }: { entityId?: string; embedde
   }
   return (
     <>
-      <header className="sticky top-0 z-10 border-b border-line bg-paper/85 px-8 py-4 backdrop-blur">
-        <h1 className="text-xl font-bold">{w.title}</h1>
-        <p className="text-sm text-slate-500">{w.sub}</p>
-      </header>
-      <div className="p-8"><div className="card p-0">{table}</div></div>
+      <PageHeader title={w.title} sub={w.sub} />
+      <div className="px-10 pb-12"><div className="card p-0">{table}</div></div>
     </>
   );
 }

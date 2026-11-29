@@ -96,7 +96,7 @@ export function BackupBanner({ settings, onOpen }: { settings: BackupSettings | 
   if (settings.dir && !stale) return null;
   const text = !settings.dir ? w.banner_none : settings.last_at ? fill(w.banner_old, { d: when(settings.last_at, lang) }) : w.banner_none;
   return (
-    <div role="status" className="flex items-center gap-3 bg-red-50 px-8 py-2.5 text-sm font-medium text-red-800">
+    <div role="status" className="flex items-center gap-3 bg-oxblood-soft px-8 py-2.5 text-sm font-medium text-oxblood">
       <span className="flex-1">{text}</span>
       <button type="button" className="btn-outline h-8 text-sm" onClick={onOpen}>{w.banner_btn}</button>
     </div>
@@ -148,12 +148,12 @@ export function BackupCard({ onChange }: { onChange: () => void }) {
 
   return (
     <section className="card lg:col-span-2" id="backup-card">
-      <h2 className="mb-1 text-lg font-bold">{w.title}</h2>
-      <p className="mb-5 text-sm text-slate-500">{w.intro}</p>
+      <h2 className="sheet-title mb-1">{w.title}</h2>
+      <p className="mb-5 text-sm text-muted">{w.intro}</p>
       <form onSubmit={save}>
         <span className="label">{w.folder}</span>
         <div className="mb-4 flex gap-2">
-          <div className="field flex-1 truncate leading-[40px] text-slate-700" dir="ltr" title={dir}>{dir || <span className="text-slate-400">{w.none}</span>}</div>
+          <div className="field flex-1 truncate leading-[40px] text-ink-soft" dir="ltr" title={dir}>{dir || <span className="text-[#a49d8f]">{w.none}</span>}</div>
           <button type="button" className="btn-outline" onClick={chooseDir}>{w.choose}</button>
         </div>
         <div className="mb-4 grid gap-4 sm:grid-cols-[180px_1fr] sm:items-end">
@@ -165,8 +165,8 @@ export function BackupCard({ onChange }: { onChange: () => void }) {
             <input type="checkbox" className="h-4 w-4 accent-brass" checked={auto} onChange={(e) => setAuto(e.target.checked)} />{w.auto}
           </label>
         </div>
-        <p className="mb-4 text-sm text-slate-600">{settings?.last_at ? fill(w.last, { d: when(settings.last_at, lang) }) : w.never}</p>
-        {msg && <p className={`mb-4 rounded-[10px] px-3 py-2 text-sm break-all ${msg.ok ? "bg-green-50 text-green-800" : "error"}`} role="status">{msg.text}</p>}
+        <p className="mb-4 text-sm text-ink-soft">{settings?.last_at ? fill(w.last, { d: when(settings.last_at, lang) }) : w.never}</p>
+        {msg && <p className={`mb-4 rounded-md px-3 py-2 text-sm break-all ${msg.ok ? "bg-olive-soft text-olive" : "error"}`} role="status">{msg.text}</p>}
         <div className="flex flex-wrap gap-2">
           <button className="btn-outline">{w.save}</button>
           <button type="button" className="btn-dark" onClick={backupNow} disabled={busy || !dir}>{busy ? w.working : w.now}</button>
@@ -207,7 +207,7 @@ export function Restore({ onDone, onBack }: { onDone: () => void; onBack: () => 
   if (result) {
     return (
       <AuthLayout title={w.restore} intro={w.restored}>
-        {result.aside && <p className="mb-4 rounded-[10px] bg-paper px-3 py-2 text-sm break-all" dir="auto">{fill(w.aside, { p: result.aside })}</p>}
+        {result.aside && <p className="mb-4 rounded-md bg-paper px-3 py-2 text-sm break-all" dir="auto">{fill(w.aside, { p: result.aside })}</p>}
         <button type="button" className="btn-dark w-full" onClick={onDone}>{w.open_app}</button>
       </AuthLayout>
     );
@@ -220,12 +220,12 @@ export function Restore({ onDone, onBack }: { onDone: () => void; onBack: () => 
           <div className="field flex-1 truncate leading-[40px]" dir="ltr" title={path}>{path.split(/[\\/]/).pop() || "—"}</div>
           <button type="button" className="btn-outline" onClick={chooseFile}>{w.choose_file}</button>
         </div>
-        {info && <p className="mb-4 rounded-[10px] bg-green-50 px-3 py-2 text-sm text-green-800">{fill(w.info, { f: info.firm_name || "—", c: info.device_name, d: when(info.created_at, lang) })}</p>}
+        {info && <p className="mb-4 rounded-md bg-olive-soft px-3 py-2 text-sm text-olive">{fill(w.info, { f: info.firm_name || "—", c: info.device_name, d: when(info.created_at, lang) })}</p>}
         <label className="label mt-2" htmlFor="rs-pw">{w.password}</label>
         <input id="rs-pw" type="password" className="field mb-4" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="off" />
         {error && <p className="error mb-4" role="alert">{error}</p>}
         <button className="btn-dark w-full" disabled={busy || !info || !pw}>{busy ? w.restoring : w.do_restore}</button>
-        <button type="button" className="btn-ghost mt-2 w-full text-sm text-slate-600" onClick={onBack}>{w.back}</button>
+        <button type="button" className="btn-ghost mt-2 w-full text-sm text-ink-soft" onClick={onBack}>{w.back}</button>
       </form>
     </AuthLayout>
   );

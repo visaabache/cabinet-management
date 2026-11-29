@@ -8,6 +8,7 @@ import { records, today, type Rec } from "../data";
 import type { Lang } from "../i18n";
 import { choiceLabel, fieldLabel, validationText } from "../labels";
 import { Badge, Empty, PageHeader, Panel, SubList, useDelete, useList } from "./Records";
+import { dateText, dayText } from "../format";
 
 interface AgendaItem {
   kind: "hearing" | "deadline"; id: string; day: string; at_time: string | null; title: string;
@@ -71,13 +72,13 @@ export function Calendar({ openMatter }: { openMatter: (id: string) => void }) {
   const [tab, setTab] = useState<"agenda" | "rules" | "holidays">("agenda");
   const tabBtn = (k: typeof tab) => (
     <button type="button" onClick={() => setTab(k)} aria-pressed={tab === k}
-      className={`rounded-[10px] px-4 py-2 font-semibold ${tab === k ? "bg-navy text-white" : "text-slate-600 hover:bg-white"}`}>{w[k]}</button>
+      className={`rounded-md px-4 py-2 font-semibold ${tab === k ? "bg-navy text-white" : "text-ink-soft hover:bg-white"}`}>{w[k]}</button>
   );
   return (
     <>
       <PageHeader title={w.title} sub={w.sub} />
-      <div className="max-w-5xl p-8">
-        <div className="mb-6 inline-flex gap-1 rounded-xl border border-line bg-paper p-1">{tabBtn("agenda")}{tabBtn("rules")}{tabBtn("holidays")}</div>
+      <div className="max-w-5xl px-10 pb-12">
+        <div className="mb-6 inline-flex gap-1 rounded-lg border border-line bg-paper p-1">{tabBtn("agenda")}{tabBtn("rules")}{tabBtn("holidays")}</div>
         {tab === "agenda" && <Agenda openMatter={openMatter} />}
         {tab === "rules" && <Rules />}
         {tab === "holidays" && <Holidays />}
@@ -114,9 +115,9 @@ function Agenda({ openMatter }: { openMatter: (id: string) => void }) {
         <button type="button" className="btn-dark" onClick={() => setPanel("hearing")}>+ {w.add_hearing}</button>
       </div>
       {overdue.length > 0 && (
-        <section className="card mb-5 border-red-200 bg-red-50/40">
-          <h2 className="mb-2 font-bold text-red-800">{w.overdue} ({overdue.length})</h2>
-          <ul className="divide-y divide-red-100">{overdue.map((i) => <AgendaRow key={i.id} item={i} onOpen={open} openMatter={openMatter} reload={reload} showDate />)}</ul>
+        <section className="card mb-5 border-oxblood/25 bg-oxblood-soft/50">
+          <h2 className="mb-2 font-bold text-oxblood">{w.overdue} ({overdue.length})</h2>
+          <ul className="divide-y divide-oxblood/15">{overdue.map((i) => <AgendaRow key={i.id} item={i} onOpen={open} openMatter={openMatter} reload={reload} showDate />)}</ul>
         </section>
       )}
       {items && byDay.size === 0 && <section className="card"><Empty text={w.nothing} /></section>}
@@ -157,14 +158,14 @@ function AgendaRow({ item, onOpen, openMatter, reload, showDate }: {
     <li className="flex items-center gap-3 py-2.5">
       {isDeadline
         ? <input type="checkbox" className="h-4 w-4 accent-brass" checked={done} onChange={toggle} aria-label={`${w.done}: ${item.title}`} />
-        : <span className="w-12 text-sm font-semibold tabular-nums text-slate-600" dir="ltr">{item.at_time ?? ""}</span>}
+        : <span className="w-12 text-sm font-semibold tabular-nums text-ink-soft" dir="ltr">{item.at_time ?? ""}</span>}
       <button type="button" className="min-w-0 flex-1 text-start" onClick={() => onOpen(item)}>
-        <span className={`font-semibold ${muted ? "text-slate-400 line-through" : ""}`}>{isDeadline ? item.title : choiceLabel(lang, item.title)}</span>
-        <small className="block truncate text-slate-500">
-          {showDate && <span dir="ltr">{item.day}</span>}{showDate && (item.court || item.assignee) ? " · " : ""}{[item.court, item.assignee].filter(Boolean).join(" · ")}
+        <span className={`font-semibold ${muted ? "text-[#a49d8f] line-through" : ""}`}>{isDeadline ? item.title : choiceLabel(lang, item.title)}</span>
+        <small className="block truncate text-muted">
+          {showDate && dateText(item.day, lang)}{showDate && (item.court || item.assignee) ? " · " : ""}{[item.court, item.assignee].filter(Boolean).join(" · ")}
         </small>
       </button>
-      <button type="button" className="max-w-56 truncate text-sm text-slate-600 underline-offset-2 hover:underline" onClick={() => openMatter(item.matter_id)}>{item.matter_title}</button>
+      <button type="button" className="max-w-56 truncate text-sm text-ink-soft underline-offset-2 hover:underline" onClick={() => openMatter(item.matter_id)}>{item.matter_title}</button>
       {isDeadline ? <Badge tone={item.overdue ? "red" : "brass"}>{w.deadline}</Badge>
         : <Badge tone={item.status === "postponed" || item.status === "cancelled" ? "slate" : "green"}>{choiceLabel(lang, item.status)}</Badge>}
     </li>
@@ -243,12 +244,12 @@ export function DeadlineForm({ matterId, onSaved, onCancel }: { matterId?: strin
           <input id="dl-due" type="date" className="field" value={v.due_on} onChange={(e) => { set("due_on", e.target.value); setMoved(null); }} />
         </div>
       </div>
-      {moved && <p className="rounded-[10px] bg-brass-soft px-3 py-2 text-sm text-[#7a5a2a]" role="status">{fill(w.moved, { d: longDate(moved, lang) })}</p>}
+      {moved && <p className="rounded-md bg-brass-soft px-3 py-2 text-sm text-[#7a5a2a]" role="status">{fill(w.moved, { d: longDate(moved, lang) })}</p>}
       <div>
         <label className="label" htmlFor="dl-assignee">{fieldLabel(lang, "assignee")}</label>
         <input id="dl-assignee" className="field" value={v.assignee} onChange={(e) => set("assignee", e.target.value)} maxLength={60} />
       </div>
-      {error && <p className="error rounded-[10px] px-3 py-2 text-sm" role="alert">{error}</p>}
+      {error && <p className="error rounded-md px-3 py-2 text-sm" role="alert">{error}</p>}
       <div className="flex gap-2"><button className="btn-dark">{w.save}</button><button type="button" className="btn-ghost" onClick={onCancel}>{w.cancel}</button></div>
     </form>
   );
@@ -265,7 +266,7 @@ function Rules() {
   return (
     <>
       <div className="mb-5 flex items-start gap-4">
-        <p className="flex-1 text-sm text-slate-600">{w.rules_intro}</p>
+        <p className="flex-1 text-sm text-ink-soft">{w.rules_intro}</p>
         <button type="button" className="btn-dark" onClick={() => setPanel("new")}>+ {w.new_rule}</button>
       </div>
       <section className="card p-0">
@@ -274,7 +275,7 @@ function Rules() {
             {rows?.map((r) => (
               <li key={r.id}>
                 <button type="button" className="flex w-full items-center gap-3 px-6 py-3 text-start hover:bg-paper" onClick={() => setPanel(r)}>
-                  <span className="min-w-0 flex-1"><b>{String(r.name)}</b><small className="block text-slate-500">{[r.legal_basis, `${fieldLabel(lang, "approved_by")}: ${String(r.approved_by)}`].filter(Boolean).join(" · ")}</small></span>
+                  <span className="min-w-0 flex-1"><b>{String(r.name)}</b><small className="block text-muted">{[r.legal_basis, `${fieldLabel(lang, "approved_by")}: ${String(r.approved_by)}`].filter(Boolean).join(" · ")}</small></span>
                   <Badge tone="brass">{String(r.amount)} {choiceLabel(lang, String(r.unit))}{r.working_days ? ` · ${fieldLabel(lang, "working_days")}` : ""}</Badge>
                 </button>
               </li>
@@ -301,16 +302,16 @@ function Holidays() {
   const sorted = [...(rows ?? [])].sort((a, b) => String(a.day).localeCompare(String(b.day)));
   return (
     <>
-      <p className="mb-5 text-sm text-slate-600">{w.holidays_intro}</p>
+      <p className="mb-5 text-sm text-ink-soft">{w.holidays_intro}</p>
       <SubList title={w.holidays} addLabel={w.new_holiday} adding={adding} setAdding={setAdding}
         form={<RecordForm entity="holiday" compact onSaved={() => { setAdding(false); reload(); }} onCancel={() => setAdding(false)} />}>
         {sorted.length === 0 && !adding && <Empty text={w.no_holidays} />}
         <ul className="divide-y divide-line">
           {sorted.map((h) => (
             <li key={h.id} className="flex items-center gap-3 py-2.5">
-              <span className="w-28 text-sm text-slate-600" dir="ltr">{String(h.day)}</span>
+              <span className="w-32 text-sm text-ink-soft">{dayText(String(h.day), lang)}</span>
               <span className="flex-1 font-medium">{String(h.name)}</span>
-              <button type="button" className="text-sm text-slate-500 hover:text-red-700" onClick={() => remove(h.id)}>{t.delete}</button>
+              <button type="button" className="text-sm text-muted hover:text-oxblood" onClick={() => remove(h.id)}>{t.delete}</button>
             </li>
           ))}
         </ul>
@@ -334,7 +335,7 @@ export function MatterHearings({ matterId }: { matterId: string }) {
         onSaved={() => { setAdding(false); reload(); }} onCancel={() => setAdding(false)} />}>
       {sorted.length === 0 && !adding && <Empty text={w.nothing} />}
       {editing && (
-        <div className="mb-4 rounded-xl border border-line bg-paper/60 p-4">
+        <div className="mb-4 rounded-lg border border-line bg-paper/60 p-4">
           <EditRecord kind="hearing" record={editing} onDone={() => { setEditing(null); reload(); }} onCancel={() => setEditing(null)} />
         </div>
       )}
@@ -342,9 +343,9 @@ export function MatterHearings({ matterId }: { matterId: string }) {
         {sorted.map((h) => (
           <li key={h.id}>
             <button type="button" className="flex w-full items-center gap-3 py-2.5 text-start" onClick={() => setEditing(h)}>
-              <span className="w-24 text-sm text-slate-600" dir="ltr">{String(h.held_on)}</span>
-              <span className="w-12 text-sm tabular-nums text-slate-600" dir="ltr">{h.at_time ? String(h.at_time) : ""}</span>
-              <span className="min-w-0 flex-1">{choiceLabel(lang, String(h.kind))}{h.outcome ? <small className="block truncate text-slate-500">{String(h.outcome)}</small> : null}</span>
+              <span className="w-28 text-sm text-ink-soft">{dateText(String(h.held_on), lang)}</span>
+              <span className="w-12 text-sm tabular-nums text-ink-soft" dir="ltr">{h.at_time ? String(h.at_time) : ""}</span>
+              <span className="min-w-0 flex-1">{choiceLabel(lang, String(h.kind))}{h.outcome ? <small className="block truncate text-muted">{String(h.outcome)}</small> : null}</span>
               <Badge tone={h.status === "scheduled" ? "green" : "slate"}>{choiceLabel(lang, String(h.status))}</Badge>
             </button>
           </li>
@@ -372,8 +373,8 @@ export function MatterDeadlines({ matterId }: { matterId: string }) {
             <li key={d.id} className="flex items-center gap-3 py-2.5">
               <input type="checkbox" className="h-4 w-4 accent-brass" checked={done} aria-label={`${w.done}: ${String(d.title)}`}
                 onChange={() => records.update("deadline", d.id, { status: done ? "open" : "done" }).then(reload)} />
-              <span className={`flex-1 ${done ? "text-slate-400 line-through" : ""}`}>{String(d.title)}</span>
-              <Badge tone={late ? "red" : "slate"}>{String(d.due_on)}</Badge>
+              <span className={`flex-1 ${done ? "text-[#a49d8f] line-through" : ""}`}>{String(d.title)}</span>
+              <Badge tone={late ? "red" : "slate"}>{dateText(String(d.due_on), lang)}</Badge>
             </li>
           );
         })}
@@ -389,7 +390,7 @@ export function UpcomingCard() {
   if (!items || items.length === 0) return null;
   return (
     <section className="card mb-6">
-      <h2 className="mb-3 text-lg font-bold">{w.upcoming}</h2>
+      <h2 className="sheet-title mb-3">{w.upcoming}</h2>
       <ul className="divide-y divide-line">
         {items.slice(0, 10).map((i) => <AgendaRow key={i.id} item={i} onOpen={() => {}} openMatter={() => {}} reload={reload} showDate />)}
       </ul>

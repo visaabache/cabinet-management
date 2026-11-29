@@ -94,9 +94,9 @@ export function SyncIndicator({ status, reachable, onOpen }: { status: OfficeSta
   const { lang } = useI18n();
   const w = words[lang];
   if (!status || status.mode === "solo") return null;
-  const [dot, text] = status.conflicts.length > 0 ? ["bg-red-500", fill(w.st_conf, { n: status.conflicts.length })]
+  const [dot, text] = status.conflicts.length > 0 ? ["bg-oxblood-soft0", fill(w.st_conf, { n: status.conflicts.length })]
     : !reachable ? ["bg-slate-400", w.st_off]
-    : status.pending > 0 ? ["bg-brass-2", w.st_wait] : ["bg-green-500", w.st_ok];
+    : status.pending > 0 ? ["bg-brass-2", w.st_wait] : ["bg-olive-soft0", w.st_ok];
   return (
     <button type="button" onClick={onOpen} className="flex items-center gap-2 px-3 pb-2 text-start text-xs text-[#c9d2de] hover:text-white">
       <span className={`h-2 w-2 flex-none rounded-full ${dot}`} />{text}
@@ -121,11 +121,11 @@ function ConflictRow({ c, devices, onDone }: { c: Conflict; devices: { id: strin
   const pc = devices.find((d) => d.id === c.device_id)?.name ?? c.device_id.slice(0, 8);
   const decide = (keepOther: boolean) => invoke("office_resolve", { conflictId: c.id, keepOther }).then(onDone).catch((e) => setError(errorOf(e)));
   return (
-    <li className="rounded-xl border border-red-200 bg-red-50/40 p-4">
-      <p className="mb-2 font-semibold">{label} <small className="font-normal text-slate-500">· {fieldLabel(lang, c.field)}</small></p>
+    <li className="rounded-lg border border-oxblood/25 bg-oxblood-soft/50 p-4">
+      <p className="mb-2 font-semibold">{label} <small className="font-normal text-muted">· {fieldLabel(lang, c.field)}</small></p>
       <div className="mb-3 grid gap-2 text-sm sm:grid-cols-2">
-        <div className="rounded-lg bg-white px-3 py-2"><small className="block text-slate-500">{w.current}</small><b>{valueText(c.server_value, lang, w.empty)}</b></div>
-        <div className="rounded-lg bg-white px-3 py-2"><small className="block text-slate-500">{fill(w.other, { pc })}</small><b>{valueText(c.client_value, lang, w.empty)}</b></div>
+        <div className="rounded-lg bg-sheet px-3 py-2"><small className="block text-muted">{w.current}</small><b>{valueText(c.server_value, lang, w.empty)}</b></div>
+        <div className="rounded-lg bg-sheet px-3 py-2"><small className="block text-muted">{fill(w.other, { pc })}</small><b>{valueText(c.client_value, lang, w.empty)}</b></div>
       </div>
       {error && <p className="error mb-2 text-sm">{error}</p>}
       <div className="flex gap-2">
@@ -156,17 +156,17 @@ export function OfficeCard({ status, reload }: { status: OfficeStatus | null; re
 
   return (
     <section className="card lg:col-span-2" id="office-card">
-      <h2 className="mb-1 text-lg font-bold">{w.title}</h2>
-      <p className="mb-5 text-sm text-slate-500">{w.intro}</p>
+      <h2 className="sheet-title mb-1">{w.title}</h2>
+      <p className="mb-5 text-sm text-muted">{w.intro}</p>
 
       {status.mode === "solo" && (
         <div className="grid gap-5 md:grid-cols-2">
-          <div className="rounded-xl border border-line p-4">
-            <p className="mb-3 text-sm text-slate-600">{w.solo}</p>
+          <div className="rounded-lg border border-line p-4">
+            <p className="mb-3 text-sm text-ink-soft">{w.solo}</p>
             <button type="button" className="btn-dark" disabled={busy} onClick={() => run(() => invoke("office_start_server"))}>{w.be_server}</button>
             <p className="hint mt-3">{w.be_server_hint}</p>
           </div>
-          <div className="rounded-xl border border-line p-4">
+          <div className="rounded-lg border border-line p-4">
             <label className="label" htmlFor="pair-code">{w.join}</label>
             <textarea id="pair-code" dir="ltr" rows={3} className="field mb-2 h-auto py-2 font-mono text-xs" value={paste} onChange={(e) => setPaste(e.target.value)} spellCheck={false} />
             <p className="hint mb-3">{w.join_hint}</p>
@@ -177,25 +177,25 @@ export function OfficeCard({ status, reload }: { status: OfficeStatus | null; re
 
       {status.mode === "server" && (
         <>
-          <p className="mb-3 font-semibold text-green-800">{w.server_on} <small className="font-normal text-slate-600" dir="ltr">{w.address}: {status.addresses.join(" / ")} : {status.port}</small></p>
+          <p className="mb-3 font-semibold text-olive">{w.server_on} <small className="font-normal text-ink-soft" dir="ltr">{w.address}: {status.addresses.join(" / ")} : {status.port}</small></p>
           <button type="button" className="btn-dark mb-4" disabled={busy || !status.running}
             onClick={() => run(async () => { setCode(await invoke<string>("office_pairing_code")); setCopied(false); })}>+ {w.add_pc}</button>
           {code && (
-            <div className="mb-5 rounded-xl border-2 border-dashed border-brass bg-brass-soft p-4">
+            <div className="mb-5 rounded-lg border-2 border-dashed border-brass bg-brass-soft p-4">
               <b className="mb-1 block">{w.code_title}</b>
               <p className="mb-2 font-mono text-xs break-all" dir="ltr" data-testid="pairing-code">{code}</p>
               <button type="button" className="btn-outline h-8 text-sm" onClick={() => navigator.clipboard?.writeText(code).then(() => setCopied(true))}>{copied ? w.copied : w.copy}</button>
               <p className="hint mt-2">{w.code_hint}</p>
             </div>
           )}
-          <h3 className="mb-2 font-bold">{w.pcs} {status.seats ? <small className="font-normal text-slate-500">— {fill(w.seats, { n: active, m: status.seats })}</small> : null}</h3>
+          <h3 className="mb-2 font-bold">{w.pcs} {status.seats ? <small className="font-normal text-muted">— {fill(w.seats, { n: active, m: status.seats })}</small> : null}</h3>
           <ul className="mb-4 divide-y divide-line">
             {status.devices.map((d) => (
               <li key={d.id} className="flex items-center gap-3 py-2 text-sm">
                 <span className="flex-1 font-medium">{d.name}</span>
-                <span className="text-slate-500">{d.last_seen ? fill(w.last_seen, { d: when(d.last_seen, lang) }) : w.never}</span>
-                {d.status === "revoked" ? <span className="text-red-700">{w.revoked}</span>
-                  : <button type="button" className="text-slate-500 hover:text-red-700" onClick={() => window.confirm(w.revoke_confirm) && run(() => invoke("office_revoke", { deviceId: d.id }))}>{w.revoke}</button>}
+                <span className="text-muted">{d.last_seen ? fill(w.last_seen, { d: when(d.last_seen, lang) }) : w.never}</span>
+                {d.status === "revoked" ? <span className="text-oxblood">{w.revoked}</span>
+                  : <button type="button" className="text-muted hover:text-oxblood" onClick={() => window.confirm(w.revoke_confirm) && run(() => invoke("office_revoke", { deviceId: d.id }))}>{w.revoke}</button>}
               </li>
             ))}
           </ul>
@@ -203,22 +203,22 @@ export function OfficeCard({ status, reload }: { status: OfficeStatus | null; re
       )}
 
       {status.mode === "member" && (
-        <p className="mb-3 font-semibold text-green-800">{w.member_on} <small className="font-normal text-slate-600" dir="ltr">{status.link_hosts[0]}</small></p>
+        <p className="mb-3 font-semibold text-olive">{w.member_on} <small className="font-normal text-ink-soft" dir="ltr">{status.link_hosts[0]}</small></p>
       )}
 
       {status.mode !== "solo" && (
         <div className="mb-2 flex flex-wrap items-center gap-3 text-sm">
           <button type="button" className="btn-outline h-9" disabled={busy} onClick={() => run(() => invoke("office_sync"), w.synced)}>{busy ? w.syncing : w.sync_now}</button>
-          <span className="text-slate-600">{status.last_sync_at ? fill(w.last_sync, { d: when(status.last_sync_at, lang) }) : w.never}</span>
+          <span className="text-ink-soft">{status.last_sync_at ? fill(w.last_sync, { d: when(status.last_sync_at, lang) }) : w.never}</span>
           {status.pending > 0 && <span className="text-[#7a5a2a]">{fill(w.pending, { n: status.pending })}</span>}
         </div>
       )}
-      {msg && <p className={`mt-3 rounded-[10px] px-3 py-2 text-sm ${msg.ok ? "bg-green-50 text-green-800" : "error"}`} role="status">{msg.text}</p>}
+      {msg && <p className={`mt-3 rounded-md px-3 py-2 text-sm ${msg.ok ? "bg-olive-soft text-olive" : "error"}`} role="status">{msg.text}</p>}
 
       {status.conflicts.length > 0 && (
         <div className="mt-6">
-          <h3 className="mb-1 font-bold text-red-800">{w.conflicts} ({status.conflicts.length})</h3>
-          <p className="mb-3 text-sm text-slate-600">{w.conflicts_intro}</p>
+          <h3 className="mb-1 font-bold text-oxblood">{w.conflicts} ({status.conflicts.length})</h3>
+          <p className="mb-3 text-sm text-ink-soft">{w.conflicts_intro}</p>
           <ul className="flex flex-col gap-3">
             {status.conflicts.map((c) => <ConflictRow key={c.id} c={c} devices={status.known_devices} onDone={reload} />)}
           </ul>

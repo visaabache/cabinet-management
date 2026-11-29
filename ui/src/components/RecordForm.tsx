@@ -133,7 +133,7 @@ export function RecordForm({ entity, record, fixed = {}, hide = [], initial, onS
               </label>
             )}
             {input(f)}
-            {errors[f.name] && <p className="mt-1 text-[13px] text-red-700" role="alert">{errors[f.name]}</p>}
+            {errors[f.name] && <p className="mt-1 text-[13px] text-oxblood" role="alert">{errors[f.name]}</p>}
           </div>
         ))}
       </div>
@@ -142,7 +142,7 @@ export function RecordForm({ entity, record, fixed = {}, hide = [], initial, onS
         <button className="btn-dark" disabled={busy}>{record ? t.save : t.add}</button>
         {onCancel && <button type="button" className="btn-ghost" onClick={onCancel}>{t.cancel}</button>}
         <span className="flex-1" />
-        {onDelete && <button type="button" className="btn-ghost text-red-700 hover:bg-red-50" onClick={onDelete}>{t.delete}</button>}
+        {onDelete && <button type="button" className="btn-ghost text-oxblood hover:bg-oxblood-soft" onClick={onDelete}>{t.delete}</button>}
       </div>
     </form>
   );

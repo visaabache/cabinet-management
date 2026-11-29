@@ -64,7 +64,7 @@ const words: Record<Lang, Record<string, string>> = {
 const fill = (s: string, vars: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
 const emptyParty = (role: Role): Party => ({ name: "", id_number: "", role });
 const decisionTone: Record<Decision, string> = {
-  pending: "bg-slate-100 text-slate-700", clear: "bg-green-50 text-green-800", proceed: "bg-brass-soft text-[#7a5a2a]", declined: "bg-red-50 text-red-800",
+  pending: "bg-navy/[0.05] text-ink-soft", clear: "bg-olive-soft text-olive", proceed: "bg-brass-soft text-[#7a5a2a]", declined: "bg-oxblood-soft text-oxblood",
 };
 
 function useErrorText() {
@@ -91,13 +91,13 @@ export function Conflicts() {
   return (
     <>
       <PageHeader title={w.title} sub={w.sub} />
-      <div className="grid max-w-5xl gap-6 p-8">
+      <div className="grid max-w-5xl gap-6 px-10 pb-12">
         <NewCheck onDone={(id) => { reload(); setOpenId(id); }} />
         <section className="card p-0">
           <h2 className="px-6 pt-5 pb-3 text-lg font-bold">{w.history}</h2>
-          {history.length === 0 ? <p className="px-6 pb-6 text-slate-500">{w.no_history}</p> : (
+          {history.length === 0 ? <p className="px-6 pb-6 text-muted">{w.no_history}</p> : (
             <table className="w-full text-sm">
-              <thead className="border-y border-line bg-paper text-start text-slate-500">
+              <thead className="border-y border-line bg-paper text-start text-muted">
                 <tr>
                   <th className="px-6 py-2 text-start font-medium">{w.date}</th>
                   <th className="px-4 py-2 text-start font-medium">{fieldLabel(lang, "subject")}</th>
@@ -108,12 +108,12 @@ export function Conflicts() {
               <tbody>
                 {history.map((c) => (
                   <tr key={c.id} className="cursor-pointer border-b border-line last:border-0 hover:bg-paper" onClick={() => setOpenId(c.id)}>
-                    <td className="px-6 py-2.5 whitespace-nowrap text-slate-600">{new Date(c.created_at as number).toLocaleDateString(lang === "ar" ? "ar-MA" : "fr-MA")}</td>
+                    <td className="px-6 py-2.5 whitespace-nowrap text-ink-soft">{new Date(c.created_at as number).toLocaleDateString(lang === "ar" ? "ar-MA" : "fr-MA")}</td>
                     <td className="px-4 py-2.5 font-medium">{c.subject as string}</td>
                     <td className="px-4 py-2.5">
                       {(c.conflict_count as number) > 0
-                        ? <span className="rounded-md bg-red-50 px-2 py-0.5 font-semibold text-red-800">{c.conflict_count as number} {w.conflict}</span>
-                        : <span className="text-slate-600">{c.hit_count as number}</span>}
+                        ? <span className="rounded-md bg-oxblood-soft px-2 py-0.5 font-semibold text-oxblood">{c.conflict_count as number} {w.conflict}</span>
+                        : <span className="text-ink-soft">{c.hit_count as number}</span>}
                     </td>
                     <td className="px-4 py-2.5"><DecisionBadge d={c.decision as Decision} /></td>
                   </tr>
@@ -155,7 +155,7 @@ function NewCheck({ onDone }: { onDone: (id: string) => void }) {
 
   return (
     <section className="card">
-      <h2 className="mb-4 text-lg font-bold">{w.new_check}</h2>
+      <h2 className="sheet-title mb-4">{w.new_check}</h2>
       <form onSubmit={run}>
         <label className="label" htmlFor="cc-subject">{fieldLabel(lang, "subject")}</label>
         <input id="cc-subject" className="field mb-5" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={w.subject_ph} maxLength={200} />
@@ -170,13 +170,13 @@ function NewCheck({ onDone }: { onDone: (id: string) => void }) {
                 <option value="adverse">{w.role_adverse}</option>
                 <option value="other">{w.role_other}</option>
               </select>
-              <button type="button" className="btn-ghost h-[42px] text-sm text-slate-600" disabled={parties.length === 1}
+              <button type="button" className="btn-ghost h-[42px] text-sm text-ink-soft" disabled={parties.length === 1}
                 onClick={() => setParties(parties.filter((_, j) => j !== i))}>{w.remove}</button>
             </div>
           ))}
         </div>
         <button type="button" className="btn-ghost mb-5 text-sm" onClick={() => setParties([...parties, emptyParty("adverse")])} disabled={parties.length >= 20}>{w.add_party}</button>
-        {error && <p className="error mb-4 rounded-[10px] px-3 py-2 text-sm" role="alert">{error}</p>}
+        {error && <p className="error mb-4 rounded-md px-3 py-2 text-sm" role="alert">{error}</p>}
         <div><button className="btn-dark" disabled={busy}>{busy ? w.running : w.run}</button></div>
       </form>
     </section>
@@ -188,7 +188,7 @@ function CheckView({ id, onBack }: { id: string; onBack: () => void }) {
   const w = words[lang];
   const [check, setCheck] = useState<Rec | null>(null);
   useEffect(() => { records.get("conflict_check", id).then(setCheck); }, [id]);
-  if (!check) return <div className="p-8 text-slate-500">…</div>;
+  if (!check) return <div className="px-10 pb-12 text-muted">…</div>;
   const results: PartyResult[] = JSON.parse(check.results as string);
   const hits = check.hit_count as number;
   const conflicts = check.conflict_count as number;
@@ -197,13 +197,13 @@ function CheckView({ id, onBack }: { id: string; onBack: () => void }) {
     <>
       <PageHeader title={check.subject as string} sub={new Date(check.created_at as number).toLocaleString(lang === "ar" ? "ar-MA" : "fr-MA")}
         action={<button type="button" className="btn-outline h-9" onClick={onBack}>{w.back}</button>} />
-      <div className="grid max-w-5xl gap-6 p-8">
-        <p role="status" className={`rounded-xl px-4 py-3 font-semibold ${conflicts > 0 ? "bg-red-50 text-red-800" : hits > 0 ? "bg-brass-soft text-[#7a5a2a]" : "bg-green-50 text-green-800"}`}>
+      <div className="grid max-w-5xl gap-6 px-10 pb-12">
+        <p role="status" className={`rounded-lg px-4 py-3 font-semibold ${conflicts > 0 ? "bg-oxblood-soft text-oxblood" : hits > 0 ? "bg-brass-soft text-[#7a5a2a]" : "bg-olive-soft text-olive"}`}>
           {conflicts > 0 ? fill(w.conflicts, { n: conflicts }) : hits > 0 ? fill(w.found, { n: hits }) : w.none}
         </p>
         {results.map((r, i) => <PartyHits key={i} result={r} />)}
         <DecisionForm check={check} onSaved={setCheck} />
-        <p className="text-sm text-slate-500">{w.kept}</p>
+        <p className="text-sm text-muted">{w.kept}</p>
       </div>
     </>
   );
@@ -217,30 +217,30 @@ function PartyHits({ result }: { result: PartyResult }) {
     <section className="card">
       <h2 className="mb-3 flex flex-wrap items-baseline gap-x-3 text-lg font-bold">
         {result.party.name || result.party.id_number}
-        <small className="font-medium text-slate-500">{roleText}{result.party.id_number && result.party.name ? ` · ${result.party.id_number}` : ""}</small>
+        <small className="font-medium text-muted">{roleText}{result.party.id_number && result.party.name ? ` · ${result.party.id_number}` : ""}</small>
       </h2>
-      {result.hits.length === 0 ? <p className="text-slate-500">{w.no_hits_party}</p> : (
+      {result.hits.length === 0 ? <p className="text-muted">{w.no_hits_party}</p> : (
         <ul className="flex flex-col gap-3">
           {result.hits.map((h) => (
-            <li key={h.contact_id} className={`rounded-xl border p-4 ${h.conflict ? "border-red-200 bg-red-50/50" : "border-line"}`}>
+            <li key={h.contact_id} className={`rounded-lg border p-4 ${h.conflict ? "border-oxblood/25 bg-oxblood-soft/50" : "border-line"}`}>
               <div className="mb-2 flex flex-wrap items-center gap-2">
                 <b>{h.name_ar || h.name_latin}</b>
-                {h.name_ar && h.name_latin && <span className="text-slate-600" dir="ltr">{h.name_latin}</span>}
-                {h.conflict && <span className="rounded-md bg-red-600 px-2 py-0.5 text-xs font-bold text-white">{w.conflict}</span>}
-                <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                {h.name_ar && h.name_latin && <span className="text-ink-soft" dir="ltr">{h.name_latin}</span>}
+                {h.conflict && <span className="rounded-md bg-oxblood px-2 py-0.5 text-xs font-bold text-white">{w.conflict}</span>}
+                <span className="rounded-md bg-navy/[0.05] px-2 py-0.5 text-xs font-semibold text-ink-soft">
                   {h.reason === "id" ? w.by_id : h.reason === "name_exact" ? w.exact : `${h.score >= STRONG ? w.strong : w.possible} · ${fill(w.pct, { p: Math.round(h.score * 100) })}`}
                 </span>
                 {h.is_client && <span className="rounded-md bg-brass-soft px-2 py-0.5 text-xs font-semibold text-[#7a5a2a]">{w.is_client}</span>}
               </div>
-              {h.matters.length === 0 ? <p className="text-sm text-slate-500">{w.no_matters}</p> : (
+              {h.matters.length === 0 ? <p className="text-sm text-muted">{w.no_matters}</p> : (
                 <ul className="text-sm">
                   {h.matters.map((m) => (
                     <li key={m.matter_id + m.role} className="flex flex-wrap gap-x-2">
-                      <span className="text-slate-500">{w.in_matter}:</span>
+                      <span className="text-muted">{w.in_matter}:</span>
                       <span className="font-medium">{m.title}</span>
-                      {m.reference && <span className="text-slate-500">({m.reference})</span>}
+                      {m.reference && <span className="text-muted">({m.reference})</span>}
                       <span>— {choiceLabel(lang, m.role)}</span>
-                      <span className="text-slate-500">· {choiceLabel(lang, m.status)}</span>
+                      <span className="text-muted">· {choiceLabel(lang, m.status)}</span>
                     </li>
                   ))}
                 </ul>
@@ -293,7 +293,7 @@ function DecisionForm({ check, onSaved }: { check: Rec; onSaved: (c: Rec) => voi
           <option value="">—</option>
           {matters.map((m) => <option key={m.id} value={m.id}>{m.title as string}{m.reference ? ` (${m.reference as string})` : ""}</option>)}
         </select>
-        {msg && <p className={`mb-4 rounded-[10px] px-3 py-2 text-sm ${msg.ok ? "bg-green-50 text-green-800" : "error"}`} role="status">{msg.text}</p>}
+        {msg && <p className={`mb-4 rounded-md px-3 py-2 text-sm ${msg.ok ? "bg-olive-soft text-olive" : "error"}`} role="status">{msg.text}</p>}
         <button className="btn-dark" disabled={decision === "pending"}>{w.save}</button>
       </form>
     </section>

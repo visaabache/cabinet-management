@@ -7,7 +7,8 @@ import { BackupBanner, BackupCard, useAutoBackup, useBackupSettings } from "./Ba
 import { Calendar } from "./Calendar";
 import { Conflicts } from "./Conflicts";
 import { OfficeCard, SyncIndicator, useBackgroundSync, useOfficeStatus, type OfficeStatus } from "./Office";
-import { AllTasks, Clients, Matters, Overview } from "./Records";
+import { AllTasks, Clients, Matters, PageHeader } from "./Records";
+import { Dashboard } from "./Dashboard";
 
 type Page = "dashboard" | "clients" | "matters" | "calendar" | "conflicts" | "tasks" | "activity" | "settings";
 
@@ -29,14 +30,8 @@ function Icon({ name, className = "h-[18px] w-[18px]" }: { name: string; classNa
   return <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{icons[name]}</svg>;
 }
 
-// Modules planned in PLAN.md; enabled as each milestone ships.
-const upcoming: { key: string; label: keyof Strings; milestone: string }[] = [
-  { key: "documents", label: "nav_documents", milestone: "M5" },
-  { key: "billing", label: "nav_billing", milestone: "M3" },
-];
-
 export function Shell({ onLock }: { onLock: () => void }) {
-  const { t, toggleLang } = useI18n();
+  const { t, lang, toggleLang } = useI18n();
   const [page, setPage] = useState<Page>("dashboard");
   const [matterId, setMatterId] = useState<string | null>(null);
   const [userName, setUserName] = useState("");
@@ -55,46 +50,60 @@ export function Shell({ onLock }: { onLock: () => void }) {
   const go = (p: Page) => { setPage(p); setMatterId(null); };
   const openMatter = (id: string) => { setPage("matters"); setMatterId(id); };
 
-  const navItem = (key: string, label: string, opts: { active?: boolean; disabled?: boolean; onClick?: () => void; badge?: string }) => (
-    <button key={key} type="button" disabled={opts.disabled} onClick={opts.onClick}
-      className={`flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-start font-medium transition
-        ${opts.active ? "bg-brass/20 text-white" : "text-[#c9d2de] hover:bg-white/5 hover:text-white"}
-        disabled:cursor-default disabled:opacity-55 disabled:hover:bg-transparent`}>
-      <span className={opts.active ? "text-brass-2" : ""}><Icon name={key} /></span>
+  const navItem = (key: string, label: string, opts: { active?: boolean; onClick?: () => void }) => (
+    <button key={key} type="button" onClick={opts.onClick} aria-current={opts.active ? "page" : undefined}
+      className={`group relative flex w-full items-center gap-3 rounded-md px-3 py-[9px] text-start text-[14.5px] transition-colors
+        ${opts.active ? "bg-white/[0.06] font-semibold text-white" : "text-[#b9c1cc] hover:bg-white/[0.03] hover:text-white"}`}>
+      {opts.active && <span className="absolute inset-y-2 start-0 w-[2px] rounded-full bg-brass-2" />}
+      <span className={opts.active ? "text-brass-2" : "text-[#7f8a97] group-hover:text-[#b9c1cc]"}><Icon name={key} className="h-[17px] w-[17px]" /></span>
       <span className="flex-1">{label}</span>
-      {opts.badge && <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-[11px]">{opts.badge}</span>}
     </button>
   );
+  const group = (title: string) => <p className="mt-6 mb-1.5 px-3 text-[11.5px] font-semibold tracking-[0.06em] text-[#6f7a87]">{title}</p>;
+  const initials = userName.replace(/^ذ\.\s*/, "").split(/\s+/).map((w) => w[0]).slice(0, 2).join("");
 
   return (
-    <div className="grid h-full grid-cols-[250px_1fr]">
-      <aside className="flex h-full flex-col bg-navy px-3.5 py-5 text-[#c9d2de]">
-        <div className="flex items-center gap-2.5 px-2 pb-6 text-white">
-          <img src={firm.logo ?? "/mizan-mark.svg"} alt="" className="h-10 w-10 flex-none rounded-lg bg-white/5 object-contain" />
-          <div className="min-w-0"><b className="line-clamp-2 leading-tight" title={firm.name}>{firm.name || t.app_name}</b><small className="text-brass-2">{firm.name ? t.app_name : t.app_sub}</small></div>
+    <div className="grid h-full grid-cols-[248px_1fr]">
+      <aside className="flex h-full flex-col bg-navy px-3 pt-6 pb-4 text-[#b9c1cc]">
+        <div className="flex items-start gap-3 px-3 pb-2 text-white">
+          <img src={firm.logo ?? "/mizan-mark.svg"} alt="" className="mt-0.5 h-9 w-9 flex-none rounded-md object-contain" />
+          <div className="min-w-0">
+            <b className="display line-clamp-2 block text-[17px] leading-snug" title={firm.name}>{firm.name || t.app_name}</b>
+            <small className="text-[12px] tracking-[0.04em] text-brass-2">{firm.name ? t.app_name : t.app_sub}</small>
+          </div>
         </div>
-        <nav className="flex flex-col gap-0.5">
+        <nav className="flex flex-col gap-px">
+          {group(sideWords[lang].work)}
           {navItem("dashboard", t.nav_dashboard, { active: page === "dashboard", onClick: () => go("dashboard") })}
           {navItem("clients", t.nav_clients, { active: page === "clients", onClick: () => go("clients") })}
           {navItem("matters", t.nav_matters, { active: page === "matters", onClick: () => go("matters") })}
           {navItem("calendar", t.nav_calendar, { active: page === "calendar", onClick: () => go("calendar") })}
-          {navItem("conflicts", t.nav_conflicts, { active: page === "conflicts", onClick: () => go("conflicts") })}
           {navItem("tasks", t.nav_tasks, { active: page === "tasks", onClick: () => go("tasks") })}
+          {navItem("conflicts", t.nav_conflicts, { active: page === "conflicts", onClick: () => go("conflicts") })}
+          {group(sideWords[lang].office)}
           {navItem("activity", t.audit_title, { active: page === "activity", onClick: () => go("activity") })}
-          {upcoming.map((m) => navItem(m.key, t[m.label] as string, { disabled: true, badge: t.soon }))}
-        </nav>
-        <div className="mt-auto flex flex-col gap-0.5 border-t border-white/10 pt-3">
-          {userName && <p className="px-3 pb-2 text-sm"><small className="block text-[#8b97a8]">{t.signed_in_as}</small><b className="text-white">{userName}</b></p>}
-          <SyncIndicator status={office} reachable={reachable} onOpen={() => go("settings")} />
           {navItem("settings", t.nav_settings, { active: page === "settings", onClick: () => go("settings") })}
-          {navItem("lock", t.lock, { onClick: onLock })}
-          <button type="button" onClick={toggleLang} className="px-3 py-2 text-start text-sm text-[#c9d2de] hover:text-white">{t.lang_switch}</button>
+        </nav>
+        <div className="mt-auto border-t border-white/[0.08] pt-4">
+          {userName && (
+            <div className="mb-2 flex items-center gap-3 px-3">
+              <span className="grid h-8 w-8 flex-none place-items-center rounded-full border border-brass-2/40 text-[12.5px] font-semibold text-brass-2">{initials}</span>
+              <span className="min-w-0"><b className="block truncate text-[14px] font-semibold text-white">{userName}</b><small className="text-[11.5px] text-[#7f8a97]">{t.signed_in_as}</small></span>
+            </div>
+          )}
+          <SyncIndicator status={office} reachable={reachable} onOpen={() => go("settings")} />
+          <div className="mt-1 flex items-center gap-1 px-1">
+            <button type="button" onClick={onLock} className="btn h-8 flex-1 justify-start px-2 text-[13px] font-medium text-[#b9c1cc] hover:bg-white/[0.04] hover:text-white">
+              <Icon name="lock" className="h-4 w-4" />{t.lock}
+            </button>
+            <button type="button" onClick={toggleLang} className="btn h-8 px-2 text-[13px] font-medium text-[#b9c1cc] hover:bg-white/[0.04] hover:text-white">{t.lang_switch}</button>
+          </div>
         </div>
       </aside>
       <main className="min-w-0 overflow-y-auto">
         {license && <LicenseBanner status={license} onOpen={() => go("settings")} />}
         <BackupBanner settings={backup} onOpen={() => go("settings")} />
-        {page === "dashboard" && <Dashboard go={go} />}
+        {page === "dashboard" && <Dashboard go={go} openMatter={openMatter} userName={userName} />}
         {page === "clients" && <Clients openMatter={openMatter} />}
         {page === "matters" && <Matters openId={matterId} onOpen={setMatterId} />}
         {page === "calendar" && <Calendar openMatter={openMatter} />}
@@ -107,39 +116,10 @@ export function Shell({ onLock }: { onLock: () => void }) {
   );
 }
 
-function Header({ title, sub }: { title: string; sub?: string }) {
-  return (
-    <header className="sticky top-0 z-10 border-b border-line bg-paper/85 px-8 py-4 backdrop-blur">
-      <h1 className="text-xl font-bold">{title}</h1>
-      {sub && <p className="text-sm text-slate-500">{sub}</p>}
-    </header>
-  );
-}
-
-function Dashboard({ go }: { go: (p: Page) => void }) {
-  const { t } = useI18n();
-  return (
-    <>
-      <Header title={t.welcome} sub={t.welcome_intro} />
-      <Overview go={go} />
-      <div className="max-w-5xl px-8 pb-8">
-        <div className="mb-6 flex flex-wrap gap-2">
-          <span className="inline-flex items-center gap-2 rounded-full bg-green-50 px-3 py-1 text-sm font-semibold text-green-800"><span className="h-2 w-2 rounded-full bg-green-600" />{t.offline_badge}</span>
-          <span className="inline-flex items-center gap-2 rounded-full bg-brass-soft px-3 py-1 text-sm font-semibold text-[#8a6a3a]"><Icon name="lock" className="h-4 w-4" />{t.encrypted_badge}</span>
-        </div>
-        <h2 className="mb-3 font-semibold text-slate-600">{t.module_next}</h2>
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
-          {upcoming.map((m) => (
-            <div key={m.key} className="card flex items-center gap-3 p-5">
-              <span className="grid h-11 w-11 place-items-center rounded-xl bg-brass-soft text-brass"><Icon name={m.key} className="h-5 w-5" /></span>
-              <div><b className="block">{t[m.label] as string}</b><small className="text-slate-500">{m.milestone} · {t.soon}</small></div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </>
-  );
-}
+const sideWords: Record<"ar" | "fr", { work: string; office: string }> = {
+  ar: { work: "العمل اليومي", office: "المكتب" },
+  fr: { work: "Au quotidien", office: "Le cabinet" },
+};
 
 /** Shrinks an image file to at most 256 px and returns it as a PNG data URL. */
 function shrinkImage(file: File): Promise<string> {
@@ -176,7 +156,7 @@ function LicenseBanner({ status, onOpen }: { status: LicenseStatus; onOpen: () =
   const show = urgent || status.state === "grace" || (status.state === "trial" && status.days_left <= 7);
   if (!show) return null;
   return (
-    <div role="status" className={`flex items-center gap-3 px-8 py-2.5 text-sm font-medium ${urgent ? "bg-red-50 text-red-800" : "bg-brass-soft text-[#7a5a2a]"}`}>
+    <div role="status" className={`flex items-center gap-3 px-8 py-2.5 text-sm font-medium ${urgent ? "bg-oxblood-soft text-oxblood" : "bg-brass-soft text-[#7a5a2a]"}`}>
       <span className="flex-1">{licenseText(t, status)}</span>
       <button type="button" className="btn-outline h-8 text-sm" onClick={onOpen}>{t.lic_renew}</button>
     </div>
@@ -206,20 +186,20 @@ function LicenseCard({ status, onChange }: { status: LicenseStatus | null; onCha
 
   return (
     <section className="card lg:col-span-2">
-      <h2 className="mb-1 text-lg font-bold">{t.license}</h2>
-      {status && <p className={`mb-5 text-sm ${status.state === "expired" || status.state === "clock_problem" ? "text-red-700" : "text-slate-500"}`}>{licenseText(t, status)}</p>}
+      <h2 className="sheet-title mb-1">{t.license}</h2>
+      {status && <p className={`mb-5 text-sm ${status.state === "expired" || status.state === "clock_problem" ? "text-oxblood" : "text-muted"}`}>{licenseText(t, status)}</p>}
       {lic && (
-        <dl className="mb-5 grid grid-cols-3 gap-4 rounded-xl bg-paper p-4 text-sm">
-          <div><dt className="text-slate-500">{t.lic_licensee}</dt><dd className="font-semibold">{lic.licensee}</dd></div>
-          <div><dt className="text-slate-500">{t.lic_seats}</dt><dd className="font-semibold">{lic.seats}</dd></div>
-          <div><dt className="text-slate-500">{t.lic_expires}</dt><dd className="font-semibold" dir="ltr">{lic.expires}</dd></div>
+        <dl className="mb-5 grid grid-cols-3 gap-4 rounded-lg bg-paper p-4 text-sm">
+          <div><dt className="text-muted">{t.lic_licensee}</dt><dd className="font-semibold">{lic.licensee}</dd></div>
+          <div><dt className="text-muted">{t.lic_seats}</dt><dd className="font-semibold">{lic.seats}</dd></div>
+          <div><dt className="text-muted">{t.lic_expires}</dt><dd className="font-semibold" dir="ltr">{lic.expires}</dd></div>
         </dl>
       )}
       <form onSubmit={activate}>
         <label className="label" htmlFor="lic">{t.lic_paste}</label>
         <textarea id="lic" dir="ltr" rows={3} className="field h-auto py-2 font-mono text-xs" value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />
         <p className="hint mb-4">{t.lic_paste_hint}</p>
-        {msg && <p className={`mb-4 rounded-[10px] px-3 py-2 text-sm ${msg.ok ? "bg-green-50 text-green-800" : "error"}`} role="status">{msg.text}</p>}
+        {msg && <p className={`mb-4 rounded-md px-3 py-2 text-sm ${msg.ok ? "bg-olive-soft text-olive" : "error"}`} role="status">{msg.text}</p>}
         <button className="btn-dark" disabled={busy || !text.trim()}>{t.lic_activate}</button>
       </form>
     </section>
@@ -241,18 +221,18 @@ function FirmCard({ firm, onFirmChange }: { firm: FirmProfile; onFirmChange: (f:
 
   return (
     <section className="card lg:col-span-2">
-      <h2 className="mb-5 text-lg font-bold">{t.firm_profile}</h2>
+      <h2 className="sheet-title mb-5">{t.firm_profile}</h2>
       <form onSubmit={save} className="grid gap-6 sm:grid-cols-[1fr_auto]">
         <div>
           <label className="label" htmlFor="firm-name">{t.firm_name}</label>
           <input id="firm-name" className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
           <p className="hint mb-4">{t.firm_name_hint}</p>
-          {msg && <p className={`mb-4 rounded-[10px] px-3 py-2 text-sm ${msg.ok ? "bg-green-50 text-green-800" : "error"}`} role="status">{msg.text}</p>}
+          {msg && <p className={`mb-4 rounded-md px-3 py-2 text-sm ${msg.ok ? "bg-olive-soft text-olive" : "error"}`} role="status">{msg.text}</p>}
           <button className="btn-dark">{t.save}</button>
         </div>
         <div className="text-center">
           <span className="label">{t.firm_logo}</span>
-          <div className="mx-auto mb-3 grid h-28 w-28 place-items-center overflow-hidden rounded-xl border border-line bg-paper">
+          <div className="mx-auto mb-3 grid h-28 w-28 place-items-center overflow-hidden rounded-lg border border-line bg-paper">
             {logo ? <img src={logo} alt="" className="max-h-full max-w-full object-contain" /> : <img src="/mizan-mark.svg" alt="" className="h-14 w-14 opacity-40" />}
           </div>
           <label className="btn-outline h-9 cursor-pointer text-sm">
@@ -260,7 +240,7 @@ function FirmCard({ firm, onFirmChange }: { firm: FirmProfile; onFirmChange: (f:
             <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only"
               onChange={(e) => { const f = e.target.files?.[0]; if (f) shrinkImage(f).then(setLogo); e.target.value = ""; }} />
           </label>
-          {logo && <button type="button" className="btn-ghost mt-1 block w-full text-sm text-slate-600" onClick={() => setLogo(null)}>{t.logo_remove}</button>}
+          {logo && <button type="button" className="btn-ghost mt-1 block w-full text-sm text-ink-soft" onClick={() => setLogo(null)}>{t.logo_remove}</button>}
           <p className="hint">{t.logo_hint}</p>
         </div>
       </form>
@@ -286,31 +266,31 @@ function Settings({ firm, onFirmChange, license, onLicense, onBackupChange, offi
 
   return (
     <>
-      <Header title={t.nav_settings} />
-      <div className="grid max-w-5xl gap-6 p-8 lg:grid-cols-2">
+      <PageHeader title={t.nav_settings} />
+      <div className="grid max-w-5xl gap-6 px-10 pb-12 lg:grid-cols-2">
         <OfficeCard status={office} reload={reloadOffice} />
         <BackupCard onChange={onBackupChange} />
         <LicenseCard status={license} onChange={onLicense} />
         <FirmCard firm={firm} onFirmChange={onFirmChange} />
         <section className="card">
-          <h2 className="mb-1 text-lg font-bold">{t.change_password}</h2>
-          <p className="mb-5 text-sm text-slate-500">{t.auto_lock}</p>
+          <h2 className="sheet-title mb-1">{t.change_password}</h2>
+          <p className="mb-5 text-sm text-muted">{t.auto_lock}</p>
           <form onSubmit={changePassword}>
             <label className="label" htmlFor="cur">{t.current_password}</label>
             <input id="cur" type="password" className="field mb-4" value={current} onChange={(e) => setCurrent(e.target.value)} />
             <label className="label" htmlFor="nxt">{t.new_password}</label>
             <input id="nxt" type="password" className="field" value={next} onChange={(e) => setNext(e.target.value)} />
             <p className="hint mb-4">{t.password_hint}</p>
-            {msg && <p className={`mb-4 rounded-[10px] px-3 py-2 text-sm ${msg.ok ? "bg-green-50 text-green-800" : "error"}`} role="status">{msg.text}</p>}
+            {msg && <p className={`mb-4 rounded-md px-3 py-2 text-sm ${msg.ok ? "bg-olive-soft text-olive" : "error"}`} role="status">{msg.text}</p>}
             <button className="btn-dark" disabled={busy || !current || !next}>{t.save}</button>
           </form>
         </section>
         <section className="card">
-          <h2 className="mb-1 text-lg font-bold">{t.audit_title}</h2>
-          <p className="mb-5 text-sm text-slate-500">{t.audit_intro}</p>
+          <h2 className="sheet-title mb-1">{t.audit_title}</h2>
+          <p className="mb-5 text-sm text-muted">{t.audit_intro}</p>
           <button type="button" className="btn-outline" onClick={() => api.verifyAudit().then(setReport)}>{t.audit_verify}</button>
           {report && (
-            <p className={`mt-4 rounded-[10px] px-3 py-2 text-sm ${report.ok ? "bg-green-50 text-green-800" : "error"}`} role="status">
+            <p className={`mt-4 rounded-md px-3 py-2 text-sm ${report.ok ? "bg-olive-soft text-olive" : "error"}`} role="status">
               {report.ok
                 ? fmt(t.audit_ok, { events: report.events, devices: report.devices })
                 : fmt(t.audit_bad, { seq: report.problem?.[1] ?? "?", reason: report.problem?.[2] ?? "" })}
