@@ -6,6 +6,7 @@ pub mod db;
 pub mod entities;
 pub mod error;
 pub mod hlc;
+pub mod license;
 pub mod normalize;
 pub mod vault;
 
@@ -178,16 +179,19 @@ impl Session {
     }
 
     pub fn create(&mut self, entity: &str, input: &serde_json::Map<String, serde_json::Value>) -> Result<serde_json::Map<String, serde_json::Value>> {
+        self.ensure_writable()?;
         let ctx = entities::Ctx { device_id: &self.device_id, actor: &self.user_id };
         entities::create(&mut self.conn, &ctx, entity, input)
     }
 
     pub fn update(&mut self, entity: &str, id: &str, changes: &serde_json::Map<String, serde_json::Value>) -> Result<serde_json::Map<String, serde_json::Value>> {
+        self.ensure_writable()?;
         let ctx = entities::Ctx { device_id: &self.device_id, actor: &self.user_id };
         entities::update(&mut self.conn, &ctx, entity, id, changes)
     }
 
     pub fn delete(&mut self, entity: &str, id: &str) -> Result<()> {
+        self.ensure_writable()?;
         let ctx = entities::Ctx { device_id: &self.device_id, actor: &self.user_id };
         entities::delete(&mut self.conn, &ctx, entity, id)
     }
@@ -210,6 +214,7 @@ impl Session {
 
     /// Updates the firm profile. The logo is a small PNG, JPEG or WebP image as a data URL.
     pub fn set_firm_profile(&mut self, name: &str, logo: Option<&str>) -> Result<FirmProfile> {
+        self.ensure_writable()?;
         let name = name.trim();
         if name.is_empty() {
             return Err(Error::Validation { field: "firm_name".into(), code: "required" });
@@ -249,6 +254,65 @@ impl Session {
         })?;
         tx.commit()?;
         self.firm_profile()
+    }
+
+    fn meta(&self, key: &str) -> Result<Option<String>> {
+        Ok(self.conn.query_row("SELECT value FROM app_meta WHERE key = ?1", [key], |r| r.get(0)).optional()?)
+    }
+
+    /// Licence status at a given time (ADR-0007).
+    pub fn license_status_at(&self, now: i64) -> Result<license::Status> {
+        let installed: i64 = self.conn.query_row("SELECT created_at FROM device WHERE id = ?1", [&self.device_id], |r| r.get(0))?;
+        let latest: i64 = self.conn.query_row("SELECT coalesce(max(at), 0) FROM audit_event", [], |r| r.get(0))?;
+        let stored = self.meta("license")?;
+        // A stored licence was verified when it was activated; it is re-checked against
+        // the built-in key here so a licence edited in the database is not accepted.
+        let lic = match (stored, license::VENDOR_PUBLIC_KEY, self.meta("license_key")?) {
+            (Some(text), Some(key), _) => license::verify(&text, key).ok(),
+            (Some(text), None, Some(test_key)) if cfg!(debug_assertions) => license::verify(&text, &test_key).ok(),
+            _ => None,
+        };
+        Ok(license::status(lic, installed, now, latest))
+    }
+
+    pub fn license_status(&self) -> Result<license::Status> {
+        self.license_status_at(now_ms())
+    }
+
+    fn ensure_writable(&self) -> Result<()> {
+        if self.license_status()?.writable() { Ok(()) } else { Err(Error::ReadOnly) }
+    }
+
+    /// Checks and stores a licence. Allowed even when read-only, so a lapsed
+    /// subscription can be renewed.
+    pub fn activate_license(&mut self, text: &str) -> Result<license::Status> {
+        let key = license::VENDOR_PUBLIC_KEY
+            .ok_or(Error::Validation { field: "license".into(), code: "no_vendor_key" })?;
+        self.store_license(text, key, None)
+    }
+
+    /// Test builds only: activates against a given public key instead of the built-in one.
+    #[cfg(debug_assertions)]
+    pub fn activate_license_with_key(&mut self, text: &str, public_key_hex: &str) -> Result<license::Status> {
+        self.store_license(text, public_key_hex, Some(public_key_hex))
+    }
+
+    fn store_license(&mut self, text: &str, key: &str, test_key: Option<&str>) -> Result<license::Status> {
+        let lic = license::verify(text, key)?;
+        let tx = self.conn.transaction()?;
+        tx.execute("INSERT INTO app_meta (key, value) VALUES ('license', ?1) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [text.trim()])?;
+        if let Some(k) = test_key {
+            tx.execute("INSERT INTO app_meta (key, value) VALUES ('license_key', ?1) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [k])?;
+        }
+        audit::append(&tx, &self.device_id, now_ms(), audit::NewEvent {
+            actor: &self.user_id,
+            action: "license.activated",
+            entity: None,
+            entity_id: None,
+            payload: Some(&serde_json::json!({ "license_id": lic.id, "expires": lic.expires, "seats": lic.seats })),
+        })?;
+        tx.commit()?;
+        self.license_status()
     }
 
     /// Activity log: who changed what, when, on which computer.

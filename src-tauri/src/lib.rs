@@ -40,6 +40,7 @@ impl From<Error> for UiError {
                 return UiError { code: "validation", detail: Some(format!("{field}:{code}")) }
             }
             Error::NotFound => "not_found",
+            Error::ReadOnly => "read_only",
             Error::InUse { by } => return UiError { code: "in_use", detail: Some(by.to_string()) },
             Error::Db(_) | Error::Io(_) | Error::Json(_) => "internal",
         };
@@ -140,6 +141,16 @@ async fn change_password(state: State<'_, AppState>, current: String, new_passwo
 }
 
 #[tauri::command]
+fn license_status(state: State<AppState>) -> Result<cabinet_core::license::Status, UiError> {
+    with_session(&state, |s| s.license_status())
+}
+
+#[tauri::command]
+fn activate_license(state: State<AppState>, text: String) -> Result<cabinet_core::license::Status, UiError> {
+    with_session(&state, |s| s.activate_license(&text))
+}
+
+#[tauri::command]
 fn firm_profile(state: State<AppState>) -> Result<cabinet_core::FirmProfile, UiError> {
     with_session(&state, |s| s.firm_profile())
 }
@@ -230,7 +241,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            status, create_vault, unlock, recover, lock, change_password, verify_audit, activity_log, firm_profile, set_firm_profile,
+            status, create_vault, unlock, recover, lock, change_password, verify_audit, activity_log, firm_profile, set_firm_profile, license_status, activate_license,
             schema, record_list, record_get, record_create, record_update, record_delete
         ])
         .run(tauri::generate_context!())

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/cabinet-core", "src-tauri"]
+members = ["crates/cabinet-core", "src-tauri", "tools/mizan-license"]
 
 [workspace.package]
 edition = "2021"

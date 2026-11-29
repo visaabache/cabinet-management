@@ -20,6 +20,8 @@ pub enum Error {
     DatabaseKeyMismatch,
     #[error("invalid value for {field}: {code}")]
     Validation { field: String, code: &'static str },
+    #[error("read-only: the trial or licence has ended")]
+    ReadOnly,
     #[error("record not found")]
     NotFound,
     #[error("this record is still used by {by}")]

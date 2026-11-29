@@ -2,3 +2,7 @@ node_modules/
 target/
 ui/dist/
 *.tsbuildinfo
+
+# Licence signing keys must never be committed.
+*.key
+vendor-key*

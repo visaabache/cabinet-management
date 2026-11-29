@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { api, asUiError, type FirmProfile, type VerifyReport } from "../api";
+import { api, asUiError, type FirmProfile, type LicenseStatus, type UiError, type VerifyReport } from "../api";
 import { useI18n } from "../App";
 import { fmt, type Strings } from "../i18n";
 import { ActivityLog } from "./Activity";
@@ -40,6 +40,8 @@ export function Shell({ onLock }: { onLock: () => void }) {
   const [userName, setUserName] = useState("");
   const [firm, setFirm] = useState<FirmProfile>({ name: "", logo: null });
   useEffect(() => { api.firmProfile().then(setFirm).catch(() => {}); }, []);
+  const [license, setLicense] = useState<LicenseStatus | null>(null);
+  useEffect(() => { api.licenseStatus().then(setLicense).catch(() => {}); }, [page]);
   useEffect(() => { api.status().then((s) => setUserName(s.user_name ?? "")); }, []);
   const go = (p: Page) => { setPage(p); setMatterId(null); };
   const openMatter = (id: string) => { setPage("matters"); setMatterId(id); };
@@ -78,12 +80,13 @@ export function Shell({ onLock }: { onLock: () => void }) {
         </div>
       </aside>
       <main className="min-w-0 overflow-y-auto">
+        {license && <LicenseBanner status={license} onOpen={() => go("settings")} />}
         {page === "dashboard" && <Dashboard go={go} />}
         {page === "clients" && <Clients openMatter={openMatter} />}
         {page === "matters" && <Matters openId={matterId} onOpen={setMatterId} />}
         {page === "tasks" && <AllTasks />}
         {page === "activity" && <ActivityLog />}
-        {page === "settings" && <Settings firm={firm} onFirmChange={setFirm} />}
+        {page === "settings" && <Settings firm={firm} onFirmChange={setFirm} license={license} onLicense={setLicense} />}
       </main>
     </div>
   );
@@ -141,6 +144,73 @@ function shrinkImage(file: File): Promise<string> {
   });
 }
 
+export function licenseText(t: Strings, s: LicenseStatus): string {
+  switch (s.state) {
+    case "trial": return fmt(t.lic_trial, { d: s.days_left });
+    case "active": return fmt(t.lic_active, { d: s.days_left, date: s.license.expires });
+    case "grace": return fmt(t.lic_grace, { d: s.days_left });
+    case "expired": return t.lic_expired;
+    case "clock_problem": return t.lic_clock;
+  }
+}
+
+/** Shown on every page during the trial's last week, the grace period and read-only. */
+function LicenseBanner({ status, onOpen }: { status: LicenseStatus; onOpen: () => void }) {
+  const { t } = useI18n();
+  const urgent = status.state === "expired" || status.state === "clock_problem";
+  const show = urgent || status.state === "grace" || (status.state === "trial" && status.days_left <= 7);
+  if (!show) return null;
+  return (
+    <div role="status" className={`flex items-center gap-3 px-8 py-2.5 text-sm font-medium ${urgent ? "bg-red-50 text-red-800" : "bg-brass-soft text-[#7a5a2a]"}`}>
+      <span className="flex-1">{licenseText(t, status)}</span>
+      <button type="button" className="btn-outline h-8 text-sm" onClick={onOpen}>{t.lic_renew}</button>
+    </div>
+  );
+}
+
+function LicenseCard({ status, onChange }: { status: LicenseStatus | null; onChange: (s: LicenseStatus) => void }) {
+  const { t, errorText } = useI18n();
+  const [text, setText] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const lic = status && "license" in status ? status.license : null;
+
+  const describe = (e: UiError) => {
+    const code = e.code === "validation" ? e.detail?.split(":")[1] : undefined;
+    const s = code ? (t[`err_${code}` as keyof Strings] as string | undefined) : undefined;
+    return s ?? errorText(e);
+  };
+
+  async function activate(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true); setMsg(null);
+    try { const s = await api.activateLicense(text.trim()); onChange(s); setText(""); setMsg({ ok: true, text: licenseText(t, s) }); }
+    catch (err) { setMsg({ ok: false, text: describe(asUiError(err)) }); }
+    setBusy(false);
+  }
+
+  return (
+    <section className="card lg:col-span-2">
+      <h2 className="mb-1 text-lg font-bold">{t.license}</h2>
+      {status && <p className={`mb-5 text-sm ${status.state === "expired" || status.state === "clock_problem" ? "text-red-700" : "text-slate-500"}`}>{licenseText(t, status)}</p>}
+      {lic && (
+        <dl className="mb-5 grid grid-cols-3 gap-4 rounded-xl bg-paper p-4 text-sm">
+          <div><dt className="text-slate-500">{t.lic_licensee}</dt><dd className="font-semibold">{lic.licensee}</dd></div>
+          <div><dt className="text-slate-500">{t.lic_seats}</dt><dd className="font-semibold">{lic.seats}</dd></div>
+          <div><dt className="text-slate-500">{t.lic_expires}</dt><dd className="font-semibold" dir="ltr">{lic.expires}</dd></div>
+        </dl>
+      )}
+      <form onSubmit={activate}>
+        <label className="label" htmlFor="lic">{t.lic_paste}</label>
+        <textarea id="lic" dir="ltr" rows={3} className="field h-auto py-2 font-mono text-xs" value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />
+        <p className="hint mb-4">{t.lic_paste_hint}</p>
+        {msg && <p className={`mb-4 rounded-[10px] px-3 py-2 text-sm ${msg.ok ? "bg-green-50 text-green-800" : "error"}`} role="status">{msg.text}</p>}
+        <button className="btn-dark" disabled={busy || !text.trim()}>{t.lic_activate}</button>
+      </form>
+    </section>
+  );
+}
+
 function FirmCard({ firm, onFirmChange }: { firm: FirmProfile; onFirmChange: (f: FirmProfile) => void }) {
   const { t, errorText } = useI18n();
   const [name, setName] = useState(firm.name);
@@ -183,7 +253,7 @@ function FirmCard({ firm, onFirmChange }: { firm: FirmProfile; onFirmChange: (f:
   );
 }
 
-function Settings({ firm, onFirmChange }: { firm: FirmProfile; onFirmChange: (f: FirmProfile) => void }) {
+function Settings({ firm, onFirmChange, license, onLicense }: { firm: FirmProfile; onFirmChange: (f: FirmProfile) => void; license: LicenseStatus | null; onLicense: (s: LicenseStatus) => void }) {
   const { t, errorText } = useI18n();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -203,6 +273,7 @@ function Settings({ firm, onFirmChange }: { firm: FirmProfile; onFirmChange: (f:
     <>
       <Header title={t.nav_settings} />
       <div className="grid max-w-5xl gap-6 p-8 lg:grid-cols-2">
+        <LicenseCard status={license} onChange={onLicense} />
         <FirmCard firm={firm} onFirmChange={onFirmChange} />
         <section className="card">
           <h2 className="mb-1 text-lg font-bold">{t.change_password}</h2>
