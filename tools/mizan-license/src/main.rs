@@ -17,6 +17,8 @@ use ed25519_dalek::SigningKey;
 use std::collections::HashMap;
 use std::process::ExitCode;
 
+mod register;
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
@@ -76,32 +78,44 @@ fn load_key(path: &str) -> Result<SigningKey, String> {
     Ok(SigningKey::from_bytes(&bytes))
 }
 
-fn issue(f: &HashMap<String, String>) -> Result<(), String> {
-    let key = load_key(need(f, "key")?)?;
-    let edition = need(f, "edition")?;
+/// Checks the inputs and signs a licence, then verifies it against the matching public
+/// key before it is handed out.
+fn make_licence(key: &SigningKey, licensee: &str, edition: &str, seats: &str, expires: &str, id: Option<String>) -> Result<(License, String), String> {
+    let licensee = licensee.trim();
+    if licensee.is_empty() {
+        return Err("the customer's name is required".into());
+    }
     if edition != "solo" && edition != "firm" {
-        return Err("--edition must be solo or firm".into());
+        return Err("edition must be solo or firm".into());
     }
-    let seats: u32 = need(f, "seats")?.parse().map_err(|_| "--seats must be a number")?;
-    if seats == 0 || (edition == "solo" && seats != 1) {
-        return Err("a solo licence has exactly 1 seat; a firm licence at least 1".into());
+    let seats: u32 = seats.trim().parse().map_err(|_| "the number of computers must be a number")?;
+    if seats == 0 || (edition == "solo" && seats != 1) || seats > 500 {
+        return Err("a solo licence has exactly 1 computer; a firm licence 1 to 500".into());
     }
-    let expires = need(f, "expires")?.to_string();
+    let expires = expires.trim().to_string();
     if license::day_number(&expires).is_none() {
-        return Err("--expires must be a date like 2027-12-31".into());
+        return Err("the end date must look like 2027-12-31".into());
     }
-    let today = today();
+    let issued = today();
+    if expires < issued {
+        return Err("the end date is in the past".into());
+    }
     let lic = License {
-        id: f.get("id").cloned().unwrap_or_else(|| format!("MZ-{}", &uuid::Uuid::now_v7().simple().to_string()[..12].to_uppercase())),
-        licensee: need(f, "licensee")?.to_string(),
+        id: id.unwrap_or_else(|| format!("MZ-{}", &uuid::Uuid::now_v7().simple().to_string()[..12].to_uppercase())),
+        licensee: licensee.to_string(),
         seats,
         edition: edition.to_string(),
-        issued: today,
+        issued,
         expires,
     };
-    let text = license::sign(&lic, &key);
-    // Self-check against the matching public key before handing it out.
+    let text = license::sign(&lic, key);
     license::verify(&text, &hex::encode(key.verifying_key().to_bytes())).map_err(|e| e.to_string())?;
+    Ok((lic, text))
+}
+
+fn issue(f: &HashMap<String, String>) -> Result<(), String> {
+    let key = load_key(need(f, "key")?)?;
+    let (lic, text) = make_licence(&key, need(f, "licensee")?, need(f, "edition")?, need(f, "seats")?, need(f, "expires")?, f.get("id").cloned())?;
     eprintln!("Licence {} for {} — {} seat(s), {} edition, valid until {}", lic.id, lic.licensee, lic.seats, lic.edition, lic.expires);
     println!("{text}");
     Ok(())
@@ -147,43 +161,138 @@ fn ask(question: &str) -> String {
     line.trim().to_string()
 }
 
-/// Menu shown when the program is opened without arguments (double-click), so the
-/// vendor never needs a command prompt. Keeps the window open until Enter is pressed.
+/// The vendor's subscription manager, shown when the program is opened by
+/// double-click. The signing key and the customer register live next to the program.
 fn interactive() -> ExitCode {
-    // The key lives next to the program unless the vendor moves it.
     let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default();
-    let key_path = dir.join("mizan-vendor.key");
-    let key = key_path.to_string_lossy().to_string();
-    println!("=== Mizan licence tool / أداة مفاتيح ميزان ===\n");
-    println!("1. Create my signing key (once) / إنشاء مفتاحي (مرة واحدة)");
-    println!("2. Create a subscription key for a customer / إنشاء مفتاح اشتراك لزبون");
-    println!("3. Show my public key again / عرض المفتاح العام");
-    let result = match ask("\nChoose 1, 2 or 3 / اختر:").as_str() {
-        "1" => keygen(&HashMap::from([("out".to_string(), key.clone())])),
-        "2" => {
-            let licensee = ask("Customer name (firm or lawyer) / اسم الزبون:");
-            let edition = ask("Edition: solo or firm / النسخة (solo أو firm):").to_lowercase();
-            let seats = if edition == "solo" { "1".to_string() } else { ask("Number of computers / عدد الحواسيب:") };
-            let expires = ask("Valid until (YYYY-MM-DD, e.g. 2027-12-31) / صالح حتى:");
-            let f = HashMap::from([
-                ("key".to_string(), key.clone()),
-                ("licensee".to_string(), licensee),
-                ("edition".to_string(), edition),
-                ("seats".to_string(), seats),
-                ("expires".to_string(), expires),
-            ]);
-            println!("\nSend this line to the customer (Settings > Subscription > Activate):");
-            println!("أرسل هذا السطر للزبون (الإعدادات > الاشتراك > تفعيل):\n");
-            issue(&f)
-        }
-        "3" => load_key(&key).map(|k| {
-            println!("\nPublic key / المفتاح العام:\n{}", hex::encode(k.verifying_key().to_bytes()));
-        }),
-        _ => Err("Nothing chosen.".to_string()),
-    };
-    if let Err(e) = &result {
-        println!("\nError / خطأ: {e}");
+    let key_path = dir.join("mizan-vendor.key").to_string_lossy().to_string();
+    let reg_path = dir.join("mizan-customers.csv");
+    println!("=== Mizan — subscription manager / إدارة الاشتراكات ===");
+    let where_ = dir.to_string_lossy().to_lowercase();
+    if where_.contains("\\temp\\") || where_.contains("rar$") {
+        println!("\nWARNING: this program is running from a temporary folder (inside a zip?).");
+        println!("Extract it to a folder such as C:\\MizanVendor first, or your key and customer list will be lost.");
     }
-    ask("\nPress Enter to close / اضغط Enter للإغلاق");
-    if result.is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+    loop {
+        let has_key = std::path::Path::new(&key_path).exists();
+        println!();
+        if has_key {
+            println!("1. New customer subscription / اشتراك جديد");
+            println!("2. Renew a subscription / تجديد اشتراك");
+            println!("3. List customers / لائحة الزبناء");
+            println!("4. Show a customer's code again / إظهار مفتاح زبون");
+            println!("5. Show my public key / المفتاح العام");
+        } else {
+            println!("0. Create my signing key (once) / إنشاء مفتاحي (مرة واحدة)");
+        }
+        println!("Q. Quit / خروج");
+        let choice = ask("\nChoose / اختر:").to_lowercase();
+        let result = match (choice.as_str(), has_key) {
+            ("0", false) => keygen(&HashMap::from([("out".to_string(), key_path.clone())])),
+            ("1", true) => new_subscription(&key_path, &reg_path),
+            ("2", true) => renew(&key_path, &reg_path),
+            ("3", true) => list(&reg_path).map(|_| ()),
+            ("4", true) => show_code(&reg_path),
+            ("5", true) => load_key(&key_path).map(|k| println!("\n{}", hex::encode(k.verifying_key().to_bytes()))),
+            ("q", _) | ("", _) => return ExitCode::SUCCESS,
+            _ => Err("Not a choice in the menu.".into()),
+        };
+        if let Err(e) = result {
+            println!("\nError / خطأ: {e}");
+        }
+        ask("\nPress Enter to continue / اضغط Enter للمتابعة");
+    }
+}
+
+fn print_code(lic: &License, text: &str) {
+    println!("\n{} — {} computer(s), {} — valid until {}", lic.licensee, lic.seats, lic.edition, lic.expires);
+    println!("Send this code to the customer (Settings > Subscription > Activate):");
+    println!("أرسل هذا المفتاح للزبون (الإعدادات > الاشتراك > تفعيل):\n");
+    println!("{text}");
+}
+
+fn record(reg_path: &std::path::Path, lic: &License, text: &str, contact: &str) -> Result<(), String> {
+    let mut rows = register::load(reg_path)?;
+    rows.push(register::Row {
+        id: lic.id.clone(), licensee: lic.licensee.clone(), edition: lic.edition.clone(), seats: lic.seats,
+        issued: lic.issued.clone(), expires: lic.expires.clone(), contact: contact.to_string(), licence: text.to_string(),
+    });
+    register::save(reg_path, &rows)?;
+    println!("\nSaved in {} (opens in Excel).", reg_path.display());
+    Ok(())
+}
+
+fn new_subscription(key_path: &str, reg_path: &std::path::Path) -> Result<(), String> {
+    let key = load_key(key_path)?;
+    let licensee = ask("Customer name (firm or lawyer) / اسم الزبون:");
+    if register::current(&register::load(reg_path)?).iter().any(|r| r.licensee.trim().eq_ignore_ascii_case(licensee.trim())) {
+        println!("This customer already exists: use 2 (Renew) to extend or change their subscription.");
+        return Ok(());
+    }
+    let contact = ask("Phone or e-mail (optional) / الهاتف أو البريد:");
+    let edition = ask("Edition: solo or firm / النسخة (solo أو firm):").to_lowercase();
+    let seats = if edition == "solo" { "1".to_string() } else { ask("Number of computers / عدد الحواسيب:") };
+    let default_end = register::plus_one_year(&today()).unwrap_or_default();
+    let end = ask(&format!("Valid until (Enter = {default_end}) / صالح حتى:"));
+    let end = if end.is_empty() { default_end } else { end };
+    let (lic, text) = make_licence(&key, &licensee, &edition, &seats, &end, None)?;
+    record(reg_path, &lic, &text, &contact)?;
+    print_code(&lic, &text);
+    Ok(())
+}
+
+/// Prints the customers with their status; returns them in the order shown.
+fn list(reg_path: &std::path::Path) -> Result<Vec<register::Row>, String> {
+    let cur = register::current(&register::load(reg_path)?);
+    if cur.is_empty() {
+        println!("\nNo customers yet. / لا يوجد زبناء بعد.");
+        return Ok(cur);
+    }
+    let today = license::day_number(&today()).unwrap_or(0);
+    println!("\n  #  {:<34} {:>4}  {:<5} {:<10}  status", "customer", "PCs", "type", "until");
+    for (i, r) in cur.iter().enumerate() {
+        let left = license::day_number(&r.expires).unwrap_or(0) - today;
+        let status = if left < 0 {
+            format!("EXPIRED {} days ago / منتهي", -left)
+        } else if left <= 30 {
+            format!("RENEW SOON: {left} days left / يجدد قريباً")
+        } else {
+            format!("active, {left} days / ساري")
+        };
+        let name: String = r.licensee.chars().take(34).collect();
+        println!("{:>3}  {:<34} {:>4}  {:<5} {:<10}  {status}", i + 1, name, r.seats, r.edition, r.expires);
+    }
+    let soon = cur.iter().filter(|r| license::day_number(&r.expires).unwrap_or(0) - today <= 30).count();
+    println!("\n{} customer(s); {} to renew or expired.", cur.len(), soon);
+    Ok(cur)
+}
+
+fn pick(reg_path: &std::path::Path) -> Result<Option<register::Row>, String> {
+    let cur = list(reg_path)?;
+    if cur.is_empty() {
+        return Ok(None);
+    }
+    let n: usize = ask("\nCustomer number / رقم الزبون:").parse().map_err(|_| "type the number shown in the list")?;
+    cur.get(n.wrapping_sub(1)).cloned().map(Some).ok_or_else(|| "no customer with that number".to_string())
+}
+
+fn renew(key_path: &str, reg_path: &std::path::Path) -> Result<(), String> {
+    let key = load_key(key_path)?;
+    let Some(old) = pick(reg_path)? else { return Ok(()) };
+    let default_end = register::renewal_end(&old.expires, &today()).ok_or("bad date in the register")?;
+    let end = ask(&format!("New end date (Enter = {default_end}) / تاريخ الانتهاء الجديد:"));
+    let end = if end.is_empty() { default_end } else { end };
+    let seats = ask(&format!("Number of computers (Enter = {}) / عدد الحواسيب:", old.seats));
+    let seats = if seats.is_empty() { old.seats.to_string() } else { seats };
+    let (lic, text) = make_licence(&key, &old.licensee, &old.edition, &seats, &end, None)?;
+    record(reg_path, &lic, &text, &old.contact)?;
+    print_code(&lic, &text);
+    Ok(())
+}
+
+fn show_code(reg_path: &std::path::Path) -> Result<(), String> {
+    let Some(r) = pick(reg_path)? else { return Ok(()) };
+    println!("\n{} — valid until {}{}", r.licensee, r.expires, if r.contact.is_empty() { String::new() } else { format!(" — {}", r.contact) });
+    println!("\n{}", r.licence);
+    Ok(())
 }

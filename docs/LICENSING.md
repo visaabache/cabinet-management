@@ -1,5 +1,17 @@
 # Issuing Mizan licences (vendor only)
 
+**Day to day:** double-click `mizan-license.exe` (kept in a private folder such as
+`C:\MizanVendor`, never inside a zip). Its menu creates subscriptions for new customers,
+renews them (one year after the current end, or after today if it lapsed), lists every
+customer with the days left and those to renew within 30 days, and shows a customer's
+code again. Everything issued is recorded in `mizan-customers.csv` next to the program
+(opens in Excel). Back up that folder: it holds the signing key and the register.
+
+The vendor does not need Mizan installed to sell it; a copy on the vendor's PC is only
+for demonstrations.
+
+The command-line use below still works.
+
 Mizan checks licences offline. A licence is signed with **your private key**; every copy
 of the app holds only the matching **public key**. Whoever has the private key can create
 licences, so it never goes into this repository, an email or a chat.

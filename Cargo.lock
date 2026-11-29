@@ -2215,6 +2215,7 @@ dependencies = [
  "ed25519-dalek",
  "hex",
  "rand",
+ "tempfile",
  "uuid",
 ]
 

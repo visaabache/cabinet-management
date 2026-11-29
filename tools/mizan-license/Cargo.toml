@@ -12,3 +12,6 @@ ed25519-dalek = { version = "2", features = ["rand_core"] }
 hex = "0.4.3"
 rand = "0.8"
 uuid = { version = "1.29.3", features = ["v7"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
