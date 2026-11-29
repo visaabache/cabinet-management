@@ -133,9 +133,11 @@ fn forged_or_damaged_licences_are_refused() {
     assert_eq!(code(s.activate_license_with_key(&tampered, &public)), "license_signature");
     // Not a licence at all.
     assert_eq!(code(s.activate_license_with_key("hello", &public)), "invalid_license");
-    // The built-in key is not set yet in this build: real activation explains that.
-    if license::VENDOR_PUBLIC_KEY.is_none() {
-        assert_eq!(code(s.activate_license(&good)), "no_vendor_key");
+    // Real activation checks against the vendor's built-in key: a licence signed by
+    // anyone else is refused.
+    match license::VENDOR_PUBLIC_KEY {
+        None => assert_eq!(code(s.activate_license(&good)), "no_vendor_key"),
+        Some(_) => assert_eq!(code(s.activate_license(&good)), "license_signature"),
     }
     // None of this changed the status.
     assert!(matches!(s.license_status().unwrap(), Status::Trial { .. }));

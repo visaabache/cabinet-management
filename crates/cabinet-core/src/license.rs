@@ -26,7 +26,7 @@ const PREFIX: &str = "MIZAN-1.";
 /// The vendor's public key (32 bytes, hex). Set before the first sale from
 /// `mizan-license keygen`; while it is `None` no licence can be activated and every
 /// installation runs on the trial.
-pub const VENDOR_PUBLIC_KEY: Option<&str> = None;
+pub const VENDOR_PUBLIC_KEY: Option<&str> = Some("53366da312a92e3d6ef6adbd0039d82830d32e707d3b888d23269d2335b5b320");
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct License {
@@ -140,5 +140,16 @@ mod tests {
         assert_eq!(day_number("2028-03-01").unwrap() - day_number("2028-02-28").unwrap(), 2); // leap year
         assert_eq!(day_number("2026-13-01"), None);
         assert_eq!(day_number("soon"), None);
+    }
+
+    #[test]
+    fn the_vendor_key_is_a_valid_ed25519_key() {
+        let hex_key = VENDOR_PUBLIC_KEY.expect("set before the first sale");
+        let bytes: [u8; 32] = hex::decode(hex_key).unwrap().try_into().unwrap();
+        assert!(VerifyingKey::from_bytes(&bytes).is_ok());
+        // A licence signed by any other key is refused with it.
+        let other = ed25519_dalek::SigningKey::from_bytes(&[7u8; 32]);
+        let lic = License { id: "x".into(), licensee: "y".into(), seats: 1, edition: "solo".into(), issued: "2026-01-01".into(), expires: "2099-01-01".into() };
+        assert!(matches!(verify(&sign(&lic, &other), hex_key), Err(Error::Validation { code: "license_signature", .. })));
     }
 }

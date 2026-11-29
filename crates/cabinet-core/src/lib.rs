@@ -289,9 +289,11 @@ impl Session {
         let stored = self.meta("license")?;
         // A stored licence was verified when it was activated; it is re-checked against
         // the built-in key here so a licence edited in the database is not accepted.
+        // Test builds may hold a test key (activate_license_with_key); release builds
+        // only ever trust the built-in vendor key.
         let lic = match (stored, license::VENDOR_PUBLIC_KEY, self.meta("license_key")?) {
+            (Some(text), _, Some(test_key)) if cfg!(debug_assertions) => license::verify(&text, &test_key).ok(),
             (Some(text), Some(key), _) => license::verify(&text, key).ok(),
-            (Some(text), None, Some(test_key)) if cfg!(debug_assertions) => license::verify(&text, &test_key).ok(),
             _ => None,
         };
         Ok(license::status(lic, installed, now, latest))
@@ -325,6 +327,8 @@ impl Session {
         tx.execute("INSERT INTO app_meta (key, value) VALUES ('license', ?1) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [text.trim()])?;
         if let Some(k) = test_key {
             tx.execute("INSERT INTO app_meta (key, value) VALUES ('license_key', ?1) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [k])?;
+        } else {
+            tx.execute("DELETE FROM app_meta WHERE key = 'license_key'", [])?;
         }
         audit::append(&tx, &self.device_id, now_ms(), audit::NewEvent {
             actor: &self.user_id,

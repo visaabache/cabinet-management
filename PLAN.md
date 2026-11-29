@@ -108,7 +108,7 @@ shell, CI, Windows installer.
 - [x] Ed25519-signed licence verified offline; vendor tool issues licences; private key never in the repository.
 - [x] 30-day trial; expired licence = read-only (records readable and exportable, no changes).
 - [x] Clock set backwards is detected.
-- [ ] Vendor key created on the vendor's own computer and its public key embedded (docs/LICENSING.md).
+- [x] Vendor key created on the vendor's own computer and its public key embedded (docs/LICENSING.md).
 
 ### P3. Editions and updates (with M9)
 - [ ] Setup offers Solo, Office server, Join a firm; seats enforced by the office server.
