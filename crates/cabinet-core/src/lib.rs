@@ -10,6 +10,7 @@ pub mod entities;
 pub mod error;
 pub mod hlc;
 pub mod license;
+pub mod net;
 pub mod normalize;
 pub mod server;
 pub mod sync;

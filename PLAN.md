@@ -171,7 +171,12 @@ shell, CI, Windows installer.
 - [x] Simulation harness: 4 computers, random offline work and sync timing over 8 seeds
       (hundreds of records, deletions and conflicts); all converge to the server's data
       and every audit chain verifies.
-- [ ] Stage 2, network: server mode on the office computer, encrypted traffic, pairing.
+- [x] Stage 2, network (`net.rs`, ADR-0008): the office server listens on the network;
+      one-time pairing codes (24 h) carrying the server id, addresses and a per-computer
+      key; every message sealed with AES-256-GCM and bound to its purpose, computer and
+      request; old or replayed requests refused; seats from the licence cap pairing;
+      revoked computers stop at once; a code from another office is refused; the address
+      that answers is remembered. Tested over real HTTP on this machine.
 - [ ] Stage 3, screens: setup choice (Solo / Office server / Join), sync status, merge
       screen settling conflicts; seats enforced by the server (P3).
 - [ ] Per-table checksums and full resync on mismatch.

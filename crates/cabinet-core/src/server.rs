@@ -17,7 +17,10 @@ use crate::error::{Error, Result};
 use crate::sync::{Change, ConflictInfo, Op, OpResult, Person, PullRequest, PullResponse, PushRequest, PushResponse};
 use crate::{db, now_ms, vault::Dek};
 
-const MIGRATIONS: &[(i64, &str)] = &[(1, include_str!("../migrations/server/0001_server.sql"))];
+const MIGRATIONS: &[(i64, &str)] = &[
+    (1, include_str!("../migrations/server/0001_server.sql")),
+    (2, include_str!("../migrations/server/0002_pairing.sql")),
+];
 
 pub struct Server {
     pub conn: Connection,
