@@ -140,6 +140,11 @@ async fn change_password(state: State<'_, AppState>, current: String, new_passwo
 }
 
 #[tauri::command]
+fn activity_log(state: State<AppState>, query: cabinet_core::audit::LogQuery) -> Result<Vec<cabinet_core::audit::LogEntry>, UiError> {
+    with_session(&state, |s| s.activity(&query))
+}
+
+#[tauri::command]
 fn verify_audit(state: State<AppState>) -> Result<cabinet_core::audit::VerifyReport, UiError> {
     let guard = state.session.lock().unwrap();
     let session = guard.as_ref().ok_or(ui("locked"))?;
@@ -193,7 +198,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            status, create_vault, unlock, recover, lock, change_password, verify_audit,
+            status, create_vault, unlock, recover, lock, change_password, verify_audit, activity_log,
             schema, record_list, record_get, record_create, record_update, record_delete
         ])
         .run(tauri::generate_context!())

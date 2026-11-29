@@ -4,6 +4,7 @@ import { useI18n } from "../App";
 import { RecordForm } from "../components/RecordForm";
 import { contactName, records, today, type ListQuery, type Rec } from "../data";
 import { choiceLabel, fieldLabel } from "../labels";
+import { ActivityLog } from "./Activity";
 
 // ---------------------------------------------------------------- shared pieces
 
@@ -253,6 +254,7 @@ function MatterDetail({ id, onBack }: { id: string; onBack: () => void }) {
         <Parties matterId={id} />
         <Tasks matterId={id} />
         <TimeEntries matterId={id} />
+        <ActivityLog entityId={id} embedded />
       </div>
     </>
   );

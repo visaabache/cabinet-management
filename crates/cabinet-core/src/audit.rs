@@ -101,6 +101,78 @@ pub fn canonical_json(v: &serde_json::Value) -> Vec<u8> {
     sort(v).to_string().into_bytes()
 }
 
+/// One line of the activity log as shown to people: who, when, on which computer,
+/// what, and on which record.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct LogEntry {
+    pub at: i64,
+    pub action: String,
+    pub actor_id: String,
+    pub actor_name: Option<String>,
+    pub device_id: String,
+    pub device_name: Option<String>,
+    pub device_seq: i64,
+    pub entity: Option<String>,
+    pub entity_id: Option<String>,
+    /// Current name or title of the record, if it still exists.
+    pub record_label: Option<String>,
+}
+
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct LogQuery {
+    /// Only events about this record.
+    pub entity_id: Option<String>,
+    pub limit: Option<u32>,
+    /// Events strictly older than this time (for paging back).
+    pub before: Option<i64>,
+}
+
+/// Newest first. Values of the change are not part of the log (only their hash), so the
+/// record is shown by its current name.
+pub fn list(conn: &Connection, q: &LogQuery) -> Result<Vec<LogEntry>> {
+    let mut stmt = conn.prepare(
+        "SELECT a.at, a.action, a.actor, u.name, a.device_id, d.name, a.device_seq, a.entity, a.entity_id,
+                CASE a.entity
+                  WHEN 'device' THEN (SELECT dv.name FROM device dv WHERE dv.id = a.entity_id)
+                  WHEN 'contact' THEN (SELECT coalesce(c.name_ar, c.name_latin) FROM contact c WHERE c.id = a.entity_id)
+                  WHEN 'matter' THEN (SELECT m.title FROM matter m WHERE m.id = a.entity_id)
+                  WHEN 'task' THEN (SELECT t.title FROM task t WHERE t.id = a.entity_id)
+                  WHEN 'matter_party' THEN (SELECT coalesce(c.name_ar, c.name_latin) FROM matter_party p
+                                            JOIN contact c ON c.id = p.contact_id WHERE p.id = a.entity_id)
+                  WHEN 'time_entry' THEN (SELECT m.title FROM time_entry e JOIN matter m ON m.id = e.matter_id
+                                          WHERE e.id = a.entity_id)
+                END
+         FROM audit_event a
+         LEFT JOIN user_profile u ON u.id = a.actor
+         LEFT JOIN device d ON d.id = a.device_id
+         WHERE (?1 IS NULL OR a.entity_id = ?1 OR a.entity_id IN
+                  (SELECT id FROM matter_party WHERE matter_id = ?1
+                   UNION SELECT id FROM task WHERE matter_id = ?1
+                   UNION SELECT id FROM time_entry WHERE matter_id = ?1))
+           AND (?2 IS NULL OR a.at < ?2)
+         ORDER BY a.at DESC, a.device_seq DESC
+         LIMIT ?3",
+    )?;
+    let rows = stmt.query_map(
+        rusqlite::params![q.entity_id, q.before, q.limit.unwrap_or(200).min(1000)],
+        |r| {
+            Ok(LogEntry {
+                at: r.get(0)?,
+                action: r.get(1)?,
+                actor_id: r.get(2)?,
+                actor_name: r.get(3)?,
+                device_id: r.get(4)?,
+                device_name: r.get(5)?,
+                device_seq: r.get(6)?,
+                entity: r.get(7)?,
+                entity_id: r.get(8)?,
+                record_label: r.get(9)?,
+            })
+        },
+    )?;
+    rows.collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
+}
+
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 pub struct VerifyReport {
     pub events: i64,

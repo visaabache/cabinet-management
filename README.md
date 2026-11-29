@@ -6,6 +6,7 @@ computer is encrypted.
 
 - **Plan, data model, milestones:** [PLAN.md](PLAN.md)
 - **Architecture decisions:** [docs/adr](docs/adr)
+- **Office installation and requirements:** [docs/INSTALL-OFFICE.md](docs/INSTALL-OFFICE.md)
 
 ## Status
 

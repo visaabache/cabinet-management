@@ -95,6 +95,7 @@ fn create_database(dir: &DataDir, vault: VaultFile, dek: &vault::Dek, device_nam
     {
         let tx = conn.transaction()?;
         tx.execute("INSERT INTO device (id, name, created_at) VALUES (?1, ?2, ?3)", (&device_id, device_name, now))?;
+        tx.execute("INSERT INTO user_profile (id, name, created_at) VALUES (?1, ?2, ?3)", (&user_id, owner_name, now))?;
         tx.execute(
             "INSERT INTO app_meta (key, value) VALUES ('device_id', ?1), ('db_id', ?2), ('user_id', ?3), ('user_name', ?4)",
             (&device_id, &vault.db_id, &user_id, owner_name),
@@ -188,6 +189,11 @@ impl Session {
 
     pub fn list(&self, entity: &str, query: &entities::ListQuery) -> Result<Vec<serde_json::Map<String, serde_json::Value>>> {
         entities::list(&self.conn, entity, query)
+    }
+
+    /// Activity log: who changed what, when, on which computer.
+    pub fn activity(&self, q: &audit::LogQuery) -> Result<Vec<audit::LogEntry>> {
+        audit::list(&self.conn, q)
     }
 
     pub fn verify_audit(&self) -> Result<audit::VerifyReport> {

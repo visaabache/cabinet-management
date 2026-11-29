@@ -162,10 +162,11 @@ Answered by the firm on 2026-11-29:
 - 4 users; the sync server runs on an office computer (data stays in the office).
 - v1 scope as above.
 
+- Server mode inside the same app on the office computer (ADR-0002 amendment) approved.
+- Each user has their own computer and one login; the activity log shows who made each
+  change, when, and on which computer (name and code). Geographic location is not
+  recorded: an offline desktop has no reliable source for it and it would track lawyers'
+  movements. After M9 the server also records the office-network address of each sync.
+
 Still open:
-1. **Server implementation** — proposed in ADR-0002 (amended): run the server inside
-   the same app on the office computer, in Rust with SQLCipher, instead of Node +
-   PostgreSQL. Needs approval before M9.
-2. One computer per user, or shared computers? (Decides whether M1 needs a login per
-   person or one owner per installation.) M1 assumes one owner per installation.
-3. Remote wipe and maximum offline period policy (M10).
+1. Remote wipe and maximum offline period policy (M10).

@@ -249,3 +249,34 @@ fn clock_never_goes_backwards() {
     assert!(c.encode("dev") > b.encode("dev"));
     assert_eq!(Hlc::parse(&d.encode("dev-1")), Some(d));
 }
+
+#[test]
+fn activity_log_shows_who_when_and_which_computer() {
+    let (_t, _d, mut s) = open();
+    let cid = client(&mut s, "حسن");
+    let mid = s.create("matter", &obj(json!({ "title": "ملف الكراء", "client_id": cid }))).unwrap()["id"].as_str().unwrap().to_string();
+    let tid = s.create("task", &obj(json!({ "matter_id": mid, "title": "إنذار" }))).unwrap()["id"].as_str().unwrap().to_string();
+    s.update("matter", &mid, &obj(json!({ "court": "ابتدائية سلا" }))).unwrap();
+
+    let log = s.activity(&Default::default()).unwrap();
+    let newest = &log[0];
+    assert_eq!(newest.action, "matter.update");
+    assert_eq!(newest.actor_name.as_deref(), Some("Me Abache"));
+    assert_eq!(newest.device_name.as_deref(), Some("Office PC"));
+    assert_eq!(newest.device_id, s.device_id);
+    assert_eq!(newest.record_label.as_deref(), Some("ملف الكراء"));
+    assert!(newest.at > 0);
+    assert!(log.windows(2).all(|w| w[0].at >= w[1].at), "newest first");
+    let setup = log.iter().find(|e| e.action == "vault.created").unwrap();
+    assert_eq!(setup.record_label.as_deref(), Some("Office PC"));
+
+    // A matter's history includes its tasks, parties and time.
+    let history = s.activity(&cabinet_core::audit::LogQuery { entity_id: Some(mid.clone()), ..Default::default() }).unwrap();
+    let actions: Vec<&str> = history.iter().map(|e| e.action.as_str()).collect();
+    assert_eq!(actions, vec!["matter.update", "task.create", "matter.create"]);
+    assert_eq!(history[1].entity_id.as_deref(), Some(tid.as_str()));
+    assert_eq!(history[1].record_label.as_deref(), Some("إنذار"));
+
+    let page = s.activity(&cabinet_core::audit::LogQuery { limit: Some(2), ..Default::default() }).unwrap();
+    assert_eq!(page.len(), 2);
+}

@@ -27,7 +27,7 @@ A custom protocol on a well-understood pattern:
 Server: Fastify + TypeScript + PostgreSQL (all free and open source) — see the
 amendment below.
 
-## Amendment (2026-11-29) — proposed, awaiting approval
+## Amendment (2026-11-29) — accepted by the firm
 
 The firm has 4 users and wants the server on an office computer, with no IT staff.
 A Node + PostgreSQL install on a Windows office PC means two extra runtimes to
