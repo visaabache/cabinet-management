@@ -6,11 +6,16 @@ licences, so it never goes into this repository, an email or a chat.
 
 ## 1. Create your key (once)
 
-On your own computer, from a checkout of this repository:
+Download `mizan-license.exe` from the latest successful CI run on GitHub (Actions → CI →
+artifact **mizan-license-tool-windows**), unzip it into a private folder, open a
+Command Prompt there and run:
 
 ```
-cargo run -p mizan-license --release -- keygen --out mizan-vendor.key
+mizan-license keygen --out mizan-vendor.key
 ```
+
+(With Rust installed you can instead run `cargo run -p mizan-license --release --` followed
+by the same arguments, from a checkout of this repository.)
 
 - `mizan-vendor.key` is your secret. Copy it to two safe places (e.g. an encrypted USB
   stick in a drawer and a password manager). If it is lost you cannot renew customers'
@@ -31,7 +36,7 @@ Until this is set, installations run on the 30-day trial and refuse every licenc
 ## 3. Issue a licence for a customer
 
 ```
-cargo run -p mizan-license --release -- issue --key mizan-vendor.key \
+mizan-license issue --key mizan-vendor.key \
   --licensee "Cabinet X" --seats 4 --edition firm --expires 2027-12-31
 ```
 
@@ -43,7 +48,7 @@ cargo run -p mizan-license --release -- issue --key mizan-vendor.key \
 To check a key a customer sends back:
 
 ```
-cargo run -p mizan-license --release -- verify --public <public key> MIZAN-1....
+mizan-license verify --public <public key> MIZAN-1....
 ```
 
 ## What the customer sees

@@ -62,3 +62,10 @@ jobs:
             target/release/bundle/nsis/*.exe
             target/release/bundle/msi/*.msi
           if-no-files-found: error
+      - name: Build the vendor licence tool
+        run: cargo build -p mizan-license --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mizan-license-tool-windows
+          path: target/release/mizan-license.exe
+          if-no-files-found: error
