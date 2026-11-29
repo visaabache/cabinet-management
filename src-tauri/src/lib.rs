@@ -137,6 +137,7 @@ async fn recover(state: State<'_, AppState>, recovery_key: String, new_password:
 
 #[tauri::command]
 fn lock(state: State<AppState>) {
+    clear_open_copies();
     if let Some(mut s) = state.session.lock().unwrap().take() {
         // A due automatic backup runs before the database closes; failure must not
         // prevent locking.
@@ -439,6 +440,70 @@ fn office_resolve(state: State<AppState>, conflict_id: i64, keep_other: bool) ->
     with_session(&state, |s| s.resolve_conflict(conflict_id, keep_other))
 }
 
+// ---------------------------------------------------------------- documents (M5)
+
+/// Decrypted copies opened in other programs live here while the app is unlocked.
+fn open_copies_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join("mizan-open")
+}
+
+/// Removes every decrypted copy (on lock and at start).
+fn clear_open_copies() {
+    let _ = std::fs::remove_dir_all(open_copies_dir());
+}
+
+fn read_chosen_file(path: &str) -> Result<(String, Vec<u8>), UiError> {
+    let p = std::path::Path::new(path);
+    let len = std::fs::metadata(p).map_err(|_| ui("file_unreadable"))?.len();
+    if len as i64 > cabinet_core::entities::MAX_FILE_BYTES {
+        return Err(UiError { code: "validation", detail: Some("file:too_large".into()) });
+    }
+    let bytes = std::fs::read(p).map_err(|_| ui("file_unreadable"))?;
+    let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "document".into());
+    Ok((name, bytes))
+}
+
+#[tauri::command]
+async fn document_add(state: State<'_, AppState>, matter_id: String, path: String, title: String, kind: String, doc_date: Option<String>) -> Result<Map<String, Value>, UiError> {
+    let (name, bytes) = read_chosen_file(&path)?;
+    with_session(&state, |s| s.add_document(&matter_id, &title, &kind, doc_date.as_deref().filter(|d| !d.is_empty()), &name, &bytes))
+}
+
+#[tauri::command]
+async fn document_add_version(state: State<'_, AppState>, document_id: String, path: String, note: Option<String>) -> Result<Map<String, Value>, UiError> {
+    let (name, bytes) = read_chosen_file(&path)?;
+    with_session(&state, |s| s.add_document_version(&document_id, &name, &bytes, note.as_deref()))
+}
+
+fn content(state: &AppState, document_id: &str, version_id: Option<&str>) -> Result<(String, Vec<u8>), UiError> {
+    with_session(state, |s| s.document_content(document_id, version_id))?.ok_or(ui("file_not_here_yet"))
+}
+
+/// Opens a document in the program Windows uses for its type (Word, PDF reader...).
+#[tauri::command]
+async fn document_open(app: tauri::AppHandle, state: State<'_, AppState>, document_id: String, version_id: Option<String>) -> Result<(), UiError> {
+    use tauri_plugin_opener::OpenerExt;
+    let (name, bytes) = content(&state, &document_id, version_id.as_deref())?;
+    let dir = open_copies_dir().join(uuid_like());
+    std::fs::create_dir_all(&dir).map_err(|e| UiError::from(Error::Io(e)))?;
+    let path = dir.join(name);
+    std::fs::write(&path, bytes).map_err(|e| UiError::from(Error::Io(e)))?;
+    app.opener().open_path(path.to_string_lossy(), None::<&str>).map_err(|_| ui("cannot_open"))?;
+    Ok(())
+}
+
+fn uuid_like() -> String {
+    format!("{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0))
+}
+
+/// Saves a decrypted copy where the user chose (e.g. to send it by e-mail).
+#[tauri::command]
+async fn document_export(state: State<'_, AppState>, document_id: String, version_id: Option<String>, dest: String) -> Result<(), UiError> {
+    let (_, bytes) = content(&state, &document_id, version_id.as_deref())?;
+    std::fs::write(&dest, bytes).map_err(|e| UiError::from(Error::Io(e)))?;
+    with_session(&state, |s| s.audit("document.exported", Some(&serde_json::json!({ "document": document_id }))).map(|_| ()))
+}
+
 #[tauri::command]
 fn record_create(state: State<AppState>, entity: String, values: Map<String, Value>) -> Result<Map<String, Value>, UiError> {
     with_session(&state, |s| s.create(&entity, &values))
@@ -458,14 +523,16 @@ fn record_delete(state: State<AppState>, entity: String, id: String) -> Result<(
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let dir = app.path().app_data_dir().expect("app data directory");
             move_data_from_old_identifier(&dir);
+            clear_open_copies();
             app.manage(AppState { dir: DataDir::new(dir), session: Mutex::new(None), failures: Mutex::new((0, None)), office: Mutex::new(None) });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            status, create_vault, unlock, recover, lock, change_password, verify_audit, activity_log, firm_profile, set_firm_profile, license_status, activate_license, conflict_run, conflict_decide, deadline_compute, agenda, backup_settings, set_backup_settings, backup_now, auto_backup, verify_backup, inspect_backup, restore_backup, office_status, office_start_server, office_pairing_code, office_revoke, office_join, office_sync, office_resolve,
+            status, create_vault, unlock, recover, lock, change_password, verify_audit, activity_log, firm_profile, set_firm_profile, license_status, activate_license, conflict_run, conflict_decide, deadline_compute, agenda, backup_settings, set_backup_settings, backup_now, auto_backup, verify_backup, inspect_backup, restore_backup, office_status, office_start_server, office_pairing_code, office_revoke, office_join, office_sync, office_resolve, document_add, document_add_version, document_open, document_export,
             schema, record_list, record_get, record_create, record_update, record_delete
         ])
         .run(tauri::generate_context!())

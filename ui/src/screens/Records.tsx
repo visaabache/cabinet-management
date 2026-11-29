@@ -6,6 +6,7 @@ import { contactName, records, today, type ListQuery, type Rec } from "../data";
 import { choiceLabel, fieldLabel } from "../labels";
 import { ActivityLog } from "./Activity";
 import { MatterDeadlines, MatterHearings, UpcomingCard } from "./Calendar";
+import { MatterDocuments } from "./Documents";
 import { dateText } from "../format";
 
 // ---------------------------------------------------------------- shared pieces
@@ -263,6 +264,7 @@ function MatterDetail({ id, onBack }: { id: string; onBack: () => void }) {
         <Parties matterId={id} />
         <MatterHearings matterId={id} />
         <MatterDeadlines matterId={id} />
+        <MatterDocuments matterId={id} />
         <Tasks matterId={id} />
         <TimeEntries matterId={id} />
         <ActivityLog entityId={id} embedded />

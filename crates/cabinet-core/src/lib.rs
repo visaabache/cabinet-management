@@ -6,6 +6,7 @@ pub mod backup;
 pub mod calendar;
 pub mod conflicts;
 pub mod db;
+pub mod documents;
 pub mod entities;
 pub mod error;
 pub mod hlc;
@@ -202,21 +203,21 @@ impl Session {
 
     pub fn create(&mut self, entity: &str, input: &serde_json::Map<String, serde_json::Value>) -> Result<serde_json::Map<String, serde_json::Value>> {
         self.ensure_writable()?;
-        protected(entity)?;
+        protected("create", entity, input)?;
         let ctx = entities::Ctx { device_id: &self.device_id, actor: &self.user_id };
         entities::create(&mut self.conn, &ctx, entity, input)
     }
 
     pub fn update(&mut self, entity: &str, id: &str, changes: &serde_json::Map<String, serde_json::Value>) -> Result<serde_json::Map<String, serde_json::Value>> {
         self.ensure_writable()?;
-        protected(entity)?;
+        protected("update", entity, changes)?;
         let ctx = entities::Ctx { device_id: &self.device_id, actor: &self.user_id };
         entities::update(&mut self.conn, &ctx, entity, id, changes)
     }
 
     pub fn delete(&mut self, entity: &str, id: &str) -> Result<()> {
         self.ensure_writable()?;
-        protected(entity)?;
+        protected("delete", entity, &serde_json::Map::new())?;
         let ctx = entities::Ctx { device_id: &self.device_id, actor: &self.user_id };
         entities::delete(&mut self.conn, &ctx, entity, id)
     }
@@ -446,7 +447,8 @@ impl Session {
             .ok_or(Error::Validation { field: "backup_dir".into(), code: "required" })?;
         let device_name: String = self.conn.query_row("SELECT name FROM device WHERE id = ?1", [&self.device_id], |r| r.get(0))?;
         let firm = self.firm_profile()?.name;
-        let info = backup::write(&self.conn, &self.vault, Path::new(&dir), &device_name, &firm)?;
+        let blobs = self.referenced_blobs()?;
+        let info = backup::write(&self.conn, &self.vault, Path::new(&dir), &device_name, &firm, &self.files_dir(), &blobs)?;
         let removed = backup::prune(Path::new(&dir), &self.vault.db_id, settings.keep)?;
         let tx = self.conn.transaction()?;
         for (k, v) in [("backup_last_at", info.created_at.to_string()), ("backup_last_file", info.path.clone())] {
@@ -476,7 +478,13 @@ impl Session {
         std::fs::write(&tmp, &parsed.db)?;
         let check = backup::check_snapshot(&self.conn, &tmp, &self.vault.db_id);
         let _ = std::fs::remove_file(&tmp);
-        check.map(|_| parsed.manifest)
+        check?;
+        // Every document file must decrypt to its recorded content.
+        let key = self.files_key()?;
+        let scratch = std::env::temp_dir().join(format!("mizan-verify-{}", uuid::Uuid::now_v7()));
+        let blobs = backup::for_each_blob(Path::new(path), &parsed, |sha, sealed| documents::write_sealed(&scratch, &key, sha, sealed));
+        let _ = std::fs::remove_dir_all(&scratch);
+        blobs.map(|_| parsed.manifest)
     }
 
     /// Activity log: who changed what, when, on which computer.
@@ -493,11 +501,14 @@ impl Session {
     }
 }
 
-/// Records written only through their own methods (conflict checks are run and decided,
-/// never edited or deleted).
-fn protected(entity: &str) -> Result<()> {
-    if entity == "conflict_check" {
-        return Err(Error::Validation { field: "entity".into(), code: "protected" });
+/// Records written only through their own methods: conflict checks are run and
+/// decided, never edited or deleted; documents are added with their file, and only
+/// their description can be edited directly; versions are never edited.
+fn protected(op: &str, entity: &str, fields: &serde_json::Map<String, serde_json::Value>) -> Result<()> {
+    let refuse = || Err(Error::Validation { field: "entity".into(), code: "protected" });
+    match (entity, op) {
+        ("conflict_check", _) | ("document_version", _) | ("document", "create") => refuse(),
+        ("document", "update") if fields.keys().any(|k| !["title", "kind", "doc_date", "notes"].contains(&k.as_str())) => refuse(),
+        _ => Ok(()),
     }
-    Ok(())
 }

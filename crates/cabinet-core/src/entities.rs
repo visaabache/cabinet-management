@@ -13,6 +13,13 @@ use serde_json::{json, Map, Value};
 use crate::error::{Error, Result};
 use crate::{audit, hlc, normalize::normalize, now_ms};
 
+pub const DOCUMENT_KINDS: &[&str] = &[
+    "pleading", "judgment", "evidence", "contract", "correspondence", "power_of_attorney", "identity", "invoice", "other",
+];
+
+/// Largest file accepted as a document (50 MB).
+pub const MAX_FILE_BYTES: i64 = 50 * 1024 * 1024;
+
 pub const PRACTICE_AREAS: &[&str] = &[
     "family", "real-estate", "compensation", "criminal", "labor", "commercial", "corporate",
     "civil", "administrative", "arbitration", "digital", "diaspora",
@@ -118,7 +125,7 @@ pub const ENTITIES: &[Entity] = &[
         )],
         children: &[
             ("matter_party", "matter_id"), ("task", "matter_id"), ("time_entry", "matter_id"),
-            ("hearing", "matter_id"), ("deadline", "matter_id"),
+            ("hearing", "matter_id"), ("deadline", "matter_id"), ("document", "matter_id"),
         ],
         blocked_by: &[],
     },
@@ -216,6 +223,39 @@ pub const ENTITIES: &[Entity] = &[
     Entity {
         name: "holiday",
         fields: &[req("day", Kind::Date), search(req("name", T))],
+        extra: &[],
+        children: &[],
+        blocked_by: &[],
+    },
+    Entity {
+        name: "document",
+        fields: &[
+            req("matter_id", Kind::Ref { entity: "matter" }),
+            search(req("title", T)),
+            dflt(req("kind", Kind::Choice { options: DOCUMENT_KINDS }), "other"),
+            f("doc_date", Kind::Date),
+            search(f("notes", Kind::LongText)),
+            dflt(req("current_version", Kind::Int { min: 1, max: 100_000 }), "1"),
+            search(req("file_name", T)),
+            f("mime", Kind::Text { max: 120 }),
+            dflt(req("size", Kind::Int { min: 0, max: MAX_FILE_BYTES }), "0"),
+            req("sha256", Kind::Text { max: 64 }),
+        ],
+        extra: &[("matter_title", "(SELECT m.title FROM matter m WHERE m.id = document.matter_id)")],
+        children: &[("document_version", "document_id")],
+        blocked_by: &[],
+    },
+    Entity {
+        name: "document_version",
+        fields: &[
+            req("document_id", Kind::Ref { entity: "document" }),
+            req("version_no", Kind::Int { min: 1, max: 100_000 }),
+            req("file_name", T),
+            f("mime", Kind::Text { max: 120 }),
+            req("size", Kind::Int { min: 0, max: MAX_FILE_BYTES }),
+            req("sha256", Kind::Text { max: 64 }),
+            f("note", T),
+        ],
         extra: &[],
         children: &[],
         blocked_by: &[],

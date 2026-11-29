@@ -141,7 +141,7 @@ fn backups_can_be_checked_and_settings_validated() {
     let (_dir, mut s, _) = open(&tmp);
     let info = s.backup_now(Some(tmp.path().join("usb").to_str().unwrap())).unwrap();
     let m = s.verify_backup(&info.path).unwrap();
-    assert_eq!((m.device_name.as_str(), m.format), ("Office PC", 1));
+    assert_eq!((m.device_name.as_str(), m.format), ("Office PC", 2));
     assert_eq!(backup::inspect(info.path.as_ref()).unwrap(), m);
 
     let tmp2 = tempfile::tempdir().unwrap();

@@ -139,8 +139,15 @@ shell, CI, Windows installer.
 - [ ] Test: two offline devices draw on the same client; the second entry is rejected.
 
 ### M5. Documents
-- [ ] Files encrypted; versions; advisory check-out/in; full-text search (FTS5).
-- [ ] Download on first open; dedup; concurrent offline edits give two versions + a conflict flag.
+- [x] Documents per matter (and one page for all): kind, date, title; files up to 50 MB
+      encrypted at rest (AES-256-GCM, key inside the encrypted database), stored once by
+      SHA-256 and checked on every read; versions kept (new version, open or save any
+      older one); open in the usual program from a decrypted copy deleted on lock and
+      at start; save a copy (audited); file records cannot be forged or edited.
+- [x] Backups (format 2) carry the document files, streamed; restore and backup checks
+      verify every file.
+- [ ] Files travel between office computers (next).
+- [ ] Full-text search inside PDF/Word contents (FTS5); advisory check-out.
 
 ### M6. Calendar and deadlines
 - [x] Hearings (date, time, court, room, status, outcome) per matter and in one agenda

@@ -6,11 +6,12 @@ import { ActivityLog } from "./Activity";
 import { BackupBanner, BackupCard, useAutoBackup, useBackupSettings } from "./Backup";
 import { Calendar } from "./Calendar";
 import { Conflicts } from "./Conflicts";
+import { DocumentsPage } from "./Documents";
 import { OfficeCard, SyncIndicator, useBackgroundSync, useOfficeStatus, type OfficeStatus } from "./Office";
 import { AllTasks, Clients, Matters, PageHeader } from "./Records";
 import { Dashboard } from "./Dashboard";
 
-type Page = "dashboard" | "clients" | "matters" | "calendar" | "conflicts" | "tasks" | "activity" | "settings";
+type Page = "dashboard" | "clients" | "matters" | "calendar" | "documents" | "conflicts" | "tasks" | "activity" | "settings";
 
 const icons: Record<string, ReactNode> = {
   dashboard: <path d="M3 12l9-8 9 8M5 10v10h14V10" />,
@@ -78,6 +79,7 @@ export function Shell({ onLock }: { onLock: () => void }) {
           {navItem("clients", t.nav_clients, { active: page === "clients", onClick: () => go("clients") })}
           {navItem("matters", t.nav_matters, { active: page === "matters", onClick: () => go("matters") })}
           {navItem("calendar", t.nav_calendar, { active: page === "calendar", onClick: () => go("calendar") })}
+          {navItem("documents", t.nav_documents, { active: page === "documents", onClick: () => go("documents") })}
           {navItem("tasks", t.nav_tasks, { active: page === "tasks", onClick: () => go("tasks") })}
           {navItem("conflicts", t.nav_conflicts, { active: page === "conflicts", onClick: () => go("conflicts") })}
           {group(sideWords[lang].office)}
@@ -107,6 +109,7 @@ export function Shell({ onLock }: { onLock: () => void }) {
         {page === "clients" && <Clients openMatter={openMatter} />}
         {page === "matters" && <Matters openId={matterId} onOpen={setMatterId} />}
         {page === "calendar" && <Calendar openMatter={openMatter} />}
+        {page === "documents" && <DocumentsPage openMatter={openMatter} />}
         {page === "conflicts" && <Conflicts />}
         {page === "tasks" && <AllTasks />}
         {page === "activity" && <ActivityLog />}
