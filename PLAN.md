@@ -146,7 +146,7 @@ shell, CI, Windows installer.
       at start; save a copy (audited); file records cannot be forged or edited.
 - [x] Backups (format 2) carry the document files, streamed; restore and backup checks
       verify every file.
-- [ ] Files travel between office computers (next).
+- [x] Files travel between office computers with sync: sent if the server lacks them, fetched when missing here, checked against their SHA-256 on arrival, stored under each computer's own key; at most 200 MB per sync so the app is never held long.
 - [ ] Full-text search inside PDF/Word contents (FTS5); advisory check-out.
 
 ### M6. Calendar and deadlines

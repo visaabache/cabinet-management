@@ -22,6 +22,15 @@ impl Transport for Direct<'_> {
     fn pull(&mut self, req: &PullRequest) -> cabinet_core::Result<PullResponse> {
         self.0.pull(&wire(req)).map(|r| wire(&r))
     }
+    fn blobs_missing(&mut self, device_id: &str, shas: &[String]) -> cabinet_core::Result<Vec<String>> {
+        self.0.blobs_missing(device_id, shas)
+    }
+    fn put_blob(&mut self, device_id: &str, sha: &str, content: &[u8]) -> cabinet_core::Result<()> {
+        self.0.put_blob(device_id, sha, content)
+    }
+    fn get_blob(&mut self, device_id: &str, sha: &str) -> cabinet_core::Result<Option<Vec<u8>>> {
+        self.0.get_blob(device_id, sha)
+    }
 }
 
 struct Office {
@@ -323,4 +332,28 @@ fn a_person_settles_a_conflict_once_for_every_computer() {
     }
     assert!(o.server.open_conflicts().unwrap().is_empty());
     assert!(o.pcs[2].activity(&Default::default()).unwrap().iter().any(|e| e.action == "sync.conflict_resolved"));
+}
+
+#[test]
+fn document_files_reach_every_computer() {
+    let mut o = office(3);
+    let m = add(&mut o.pcs[0], "matter", json!({ "title": "A" }));
+    let doc = o.pcs[0].add_document(&m, "Jugement", "judgment", None, "jugement.pdf", b"%PDF the judgment").unwrap();
+    let id = doc["id"].as_str().unwrap().to_string();
+    let r = o.sync(0);
+    assert_eq!(r.files_sent, 1);
+    let r = o.sync(1);
+    assert_eq!(r.files_received, 1);
+    assert_eq!(o.pcs[1].document_content(&id, None).unwrap().unwrap().1, b"%PDF the judgment");
+    // A new version made on PC 1 reaches PC 2, and PC 0 gets it back.
+    o.pcs[1].add_document_version(&id, "jugement-v2.pdf", b"%PDF corrected", None).unwrap();
+    o.sync_all();
+    for pc in &o.pcs {
+        assert_eq!(pc.document_content(&id, None).unwrap().unwrap().1, b"%PDF corrected");
+        assert!(pc.missing_blobs().unwrap().is_empty());
+    }
+    // Each computer stores files under its own key: the same content, different bytes.
+    let p0 = std::fs::read(cabinet_core::documents::blob_path(&o.pcs[0].files_dir(), doc["sha256"].as_str().unwrap()).unwrap()).unwrap();
+    let p1 = std::fs::read(cabinet_core::documents::blob_path(&o.pcs[1].files_dir(), doc["sha256"].as_str().unwrap()).unwrap()).unwrap();
+    assert_ne!(p0, p1);
 }

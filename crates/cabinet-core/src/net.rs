@@ -28,7 +28,7 @@ pub const DEFAULT_PORT: u16 = 47820;
 const VERSION: &str = "mizan-sync-v1";
 const MAX_SKEW_MS: i64 = 5 * 60_000;
 const PAIRING_VALID_MS: i64 = 24 * 3_600_000;
-const MAX_BODY: usize = 64 * 1024 * 1024;
+const MAX_BODY: usize = 90 * 1024 * 1024;
 const CODE_PREFIX: &str = "MZP1.";
 
 fn refused(code: &'static str) -> Error {
@@ -273,6 +273,9 @@ fn handle(req: &mut tiny_http::Request, server: &Arc<Mutex<Server>>, replay: &mu
         (tiny_http::Method::Post, "/v1/pair") => "pair",
         (tiny_http::Method::Post, "/v1/push") => "push",
         (tiny_http::Method::Post, "/v1/pull") => "pull",
+        (tiny_http::Method::Post, "/v1/blob_missing") => "blob_missing",
+        (tiny_http::Method::Post, "/v1/blob_put") => "blob_put",
+        (tiny_http::Method::Post, "/v1/blob_get") => "blob_get",
         (tiny_http::Method::Get, "/v1/ping") => return (200, json!({ "mizan": VERSION }).to_string()),
         _ => return plain_error(404, "not_found"),
     };
@@ -312,6 +315,20 @@ fn handle(req: &mut tiny_http::Request, server: &Arc<Mutex<Server>>, replay: &mu
                 return Err(refused("device_mismatch"));
             }
             Ok(serde_json::to_value(srv.push(&r)?)?)
+        }
+        "blob_missing" => {
+            let shas: Vec<String> = serde_json::from_value(env.body["shas"].clone())?;
+            Ok(json!({ "missing": srv.blobs_missing(&sealed.id, &shas)? }))
+        }
+        "blob_put" => {
+            let sha = env.body["sha"].as_str().ok_or(refused("bad_message"))?;
+            let content = BASE64.decode(env.body["content"].as_str().unwrap_or("").as_bytes()).map_err(|_| refused("bad_message"))?;
+            srv.put_blob(&sealed.id, sha, &content)?;
+            Ok(json!({}))
+        }
+        "blob_get" => {
+            let sha = env.body["sha"].as_str().ok_or(refused("bad_message"))?;
+            Ok(json!({ "content": srv.get_blob(&sealed.id, sha)?.map(|c| BASE64.encode(&c)) }))
         }
         _ => {
             let r: PullRequest = serde_json::from_value(env.body.clone())?;
@@ -391,7 +408,7 @@ fn static_code(code: &str) -> &'static str {
     const KNOWN: &[&str] = &[
         "not_paired", "device_revoked", "bad_key", "bad_message", "replayed", "clock_skew", "bad_pairing_code",
         "pairing_used", "pairing_expired", "seats_full", "audit_chain", "audit_mismatch", "audit_device",
-        "device_mismatch", "unknown_field", "unknown_entity", "server_error", "too_large", "not_found",
+        "device_mismatch", "unknown_field", "unknown_entity", "server_error", "too_large", "not_found", "blob_mismatch",
     ];
     KNOWN.iter().copied().find(|k| *k == code).unwrap_or("refused")
 }
@@ -402,6 +419,19 @@ impl Transport for HttpTransport {
     }
     fn pull(&mut self, req: &PullRequest) -> Result<PullResponse> {
         Ok(serde_json::from_value(self.call("pull", serde_json::to_value(req)?)?)?)
+    }
+    fn blobs_missing(&mut self, _device_id: &str, shas: &[String]) -> Result<Vec<String>> {
+        Ok(serde_json::from_value(self.call("blob_missing", json!({ "shas": shas }))?["missing"].clone())?)
+    }
+    fn put_blob(&mut self, _device_id: &str, sha: &str, content: &[u8]) -> Result<()> {
+        self.call("blob_put", json!({ "sha": sha, "content": BASE64.encode(content) })).map(|_| ())
+    }
+    fn get_blob(&mut self, _device_id: &str, sha: &str) -> Result<Option<Vec<u8>>> {
+        let v = self.call("blob_get", json!({ "sha": sha }))?;
+        match v["content"].as_str() {
+            Some(c) => Ok(Some(BASE64.decode(c.as_bytes()).map_err(|_| refused("bad_message"))?)),
+            None => Ok(None),
+        }
     }
 }
 

@@ -125,3 +125,19 @@ fn forged_tampered_and_replayed_requests_are_refused() {
     let code = PairingCode::parse(&o.code(&["127.0.0.1"])).unwrap();
     assert_eq!(code.p, o.net.port);
 }
+
+#[test]
+fn document_files_travel_over_the_network() {
+    let mut o = office();
+    let m = o.office_pc.create("matter", json!({ "title": "A" }).as_object().unwrap()).unwrap()["id"].as_str().unwrap().to_string();
+    // A file of a realistic size (2 MB of varied bytes).
+    let big: Vec<u8> = (0..2_000_000u32).map(|i| (i.wrapping_mul(2654435761) >> 24) as u8).collect();
+    let doc = o.office_pc.add_document(&m, "Scan", "evidence", None, "scan.pdf", &big).unwrap();
+    o.office_pc.sync_with_office().unwrap();
+
+    let tmp = tempfile::tempdir().unwrap();
+    let mut laptop = pc(&tmp, "Laptop");
+    let r = laptop.join_office(&o.code(&["127.0.0.1"])).unwrap();
+    assert_eq!(r.files_received, 1);
+    assert_eq!(laptop.document_content(doc["id"].as_str().unwrap(), None).unwrap().unwrap().1, big);
+}

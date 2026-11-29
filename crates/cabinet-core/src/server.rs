@@ -148,6 +148,51 @@ impl Server {
         Ok(PullResponse { changes, audit, conflicts, devices, users, cursor, audit_cursor, more: more_changes || more_audit })
     }
 
+    fn files_dir(&self) -> std::path::PathBuf {
+        let db = self.conn.path().map(std::path::PathBuf::from).unwrap_or_default();
+        db.parent().map(|d| d.join("server-files")).unwrap_or_else(|| "server-files".into())
+    }
+
+    fn files_key(&self) -> Result<[u8; 32]> {
+        use rand::RngCore;
+        let existing: Option<String> = self.conn.query_row("SELECT value FROM srv_meta WHERE key = 'files_key'", [], |r| r.get(0)).optional()?;
+        let h = match existing {
+            Some(h) => h,
+            None => {
+                let mut k = [0u8; 32];
+                rand::rngs::OsRng.fill_bytes(&mut k);
+                let h = hex::encode(k);
+                self.conn.execute("INSERT INTO srv_meta (key, value) VALUES ('files_key', ?1)", [&h])?;
+                h
+            }
+        };
+        hex::decode(h).ok().and_then(|b| b.try_into().ok()).ok_or(Error::CorruptVault("server files key".into()))
+    }
+
+    pub fn blobs_missing(&self, device_id: &str, shas: &[String]) -> Result<Vec<String>> {
+        Self::check_device(&self.conn.unchecked_transaction()?, device_id)?;
+        let dir = self.files_dir();
+        Ok(shas.iter().filter(|s| crate::documents::blob_path(&dir, s).map(|p| !p.exists()).unwrap_or(false)).cloned().collect())
+    }
+
+    /// Stores a document file sent by a computer, after checking its fingerprint.
+    pub fn put_blob(&self, device_id: &str, sha: &str, content: &[u8]) -> Result<()> {
+        Self::check_device(&self.conn.unchecked_transaction()?, device_id)?;
+        if crate::documents::sha256_hex(content) != sha {
+            return Err(refused("blob_mismatch"));
+        }
+        if content.len() as i64 > crate::entities::MAX_FILE_BYTES {
+            return Err(refused("too_large"));
+        }
+        crate::documents::store_blob(&self.files_dir(), &self.files_key()?, content)?;
+        Ok(())
+    }
+
+    pub fn get_blob(&self, device_id: &str, sha: &str) -> Result<Option<Vec<u8>>> {
+        Self::check_device(&self.conn.unchecked_transaction()?, device_id)?;
+        crate::documents::read_blob(&self.files_dir(), &self.files_key()?, sha)
+    }
+
     /// The firm's current data as {entity: {id: {field: value}}}, for checks and tests.
     pub fn snapshot(&self) -> Result<Map<String, Value>> {
         let mut out = Map::new();

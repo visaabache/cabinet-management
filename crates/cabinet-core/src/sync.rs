@@ -111,13 +111,25 @@ pub struct PullResponse {
 pub trait Transport {
     fn push(&mut self, req: &PushRequest) -> Result<PushResponse>;
     fn pull(&mut self, req: &PullRequest) -> Result<PullResponse>;
+    /// Which of these document files the server does not have yet.
+    fn blobs_missing(&mut self, device_id: &str, shas: &[String]) -> Result<Vec<String>>;
+    /// Sends a document file's content (it travels inside the sealed message).
+    fn put_blob(&mut self, device_id: &str, sha: &str, content: &[u8]) -> Result<()>;
+    /// Fetches a document file's content; None if the server does not have it.
+    fn get_blob(&mut self, device_id: &str, sha: &str) -> Result<Option<Vec<u8>>>;
 }
+
+/// Most bytes of document files moved per sync, so one sync never holds the app
+/// for long; the rest follows at the next one.
+pub const BLOB_BUDGET: u64 = 200 * 1024 * 1024;
 
 #[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
 pub struct SyncReport {
     pub pushed: usize,
     pub pulled: usize,
     pub conflicts: usize,
+    pub files_sent: usize,
+    pub files_received: usize,
     pub at: i64,
 }
 
@@ -264,7 +276,43 @@ impl Session {
                 break;
             }
         }
+        self.sync_files(transport, &mut report)?;
         Ok(report)
+    }
+
+    /// Sends document files the server lacks, then fetches the ones missing here.
+    fn sync_files(&mut self, transport: &mut dyn Transport, report: &mut SyncReport) -> Result<()> {
+        let dir = self.files_dir();
+        let key = self.files_key()?;
+        let mut budget = BLOB_BUDGET;
+        let here: Vec<String> = self.referenced_blobs()?.into_iter()
+            .filter(|s| crate::documents::blob_path(&dir, s).map(|p| p.exists()).unwrap_or(false))
+            .collect();
+        for chunk in here.chunks(500) {
+            for sha in transport.blobs_missing(&self.device_id, chunk)? {
+                let Some(content) = crate::documents::read_blob(&dir, &key, &sha)? else { continue };
+                if content.len() as u64 > budget {
+                    return Ok(());
+                }
+                budget -= content.len() as u64;
+                transport.put_blob(&self.device_id, &sha, &content)?;
+                report.files_sent += 1;
+            }
+        }
+        for sha in self.missing_blobs()? {
+            if let Some(content) = transport.get_blob(&self.device_id, &sha)? {
+                if crate::documents::sha256_hex(&content) != sha {
+                    return Err(Error::Validation { field: "file".into(), code: "damaged" });
+                }
+                crate::documents::store_blob(&dir, &key, &content)?;
+                report.files_received += 1;
+                budget = budget.saturating_sub(content.len() as u64);
+                if budget == 0 {
+                    break;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Changes made here and not yet sent to the server.
