@@ -435,9 +435,14 @@ fn row_to_map(r: &rusqlite::Row, e: &Entity, names: &[&str]) -> rusqlite::Result
     Ok(m)
 }
 
-fn write_op(tx: &Transaction, ctx: &Ctx, e: &Entity, id: &str, op: &str, base_rev: Option<i64>, changes: &Map<String, Value>, hlc: &str) -> Result<()> {
+/// Queues a change for sync. `base` holds, for each changed field, the version this
+/// device had before the change (none for new records): the server uses it to tell a
+/// later edit from a concurrent one (ADR-0003).
+#[allow(clippy::too_many_arguments)]
+fn write_op(tx: &Transaction, ctx: &Ctx, e: &Entity, id: &str, op: &str, base_rev: Option<i64>, changes: &Map<String, Value>, base: &Map<String, Value>, hlc: &str) -> Result<()> {
     let op_id = uuid::Uuid::now_v7().to_string();
-    let body = json!({ "op": op, "fields": changes });
+    let meta = json!({ "created_at": now_ms(), "created_by": ctx.actor, "device_id": ctx.device_id });
+    let body = json!({ "op": op, "fields": changes, "base": base, "meta": meta });
     tx.execute(
         "INSERT INTO sync_outbox (op_id, entity, entity_id, base_rev, changes_json, created_hlc)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -497,7 +502,7 @@ pub fn create(conn: &mut Connection, ctx: &Ctx, entity_name: &str, input: &Map<S
     tx.execute(&format!("INSERT INTO {} ({}) VALUES ({placeholders})", e.name, all_cols.join(", ")), params_from_iter(values))?;
 
     let changes: Map<String, Value> = row.into_iter().filter(|(_, v)| !v.is_null()).collect();
-    write_op(&tx, ctx, e, &id, "create", None, &changes, &hlc)?;
+    write_op(&tx, ctx, e, &id, "create", None, &changes, &Map::new(), &hlc)?;
     let saved = load_row(&tx, e, &id)?.ok_or(Error::NotFound)?;
     tx.commit()?;
     Ok(saved)
@@ -533,6 +538,7 @@ pub fn update(conn: &mut Connection, ctx: &Ctx, entity_name: &str, id: &str, cha
 
     let hlc = hlc::tick(&tx, ctx.device_id, now_ms())?;
     let mut versions = current["field_versions"].as_object().cloned().unwrap_or_default();
+    let base: Map<String, Value> = changes.keys().map(|k| (k.clone(), versions.get(k).cloned().unwrap_or(Value::Null))).collect();
     for k in changes.keys() {
         versions.insert(k.clone(), json!(hlc));
     }
@@ -550,7 +556,7 @@ pub fn update(conn: &mut Connection, ctx: &Ctx, entity_name: &str, id: &str, cha
     values.push(SqlValue::Text(id.to_string()));
     tx.execute(&format!("UPDATE {} SET {} WHERE id = ?{}", e.name, assignments.join(", "), values.len()), params_from_iter(values))?;
 
-    write_op(&tx, ctx, e, id, "update", current["rev"].as_i64(), &changes, &hlc)?;
+    write_op(&tx, ctx, e, id, "update", current["rev"].as_i64(), &changes, &base, &hlc)?;
     let saved = load_row(&tx, e, id)?.ok_or(Error::NotFound)?;
     tx.commit()?;
     Ok(saved)
@@ -588,6 +594,8 @@ fn tombstone(tx: &Transaction, ctx: &Ctx, e: &Entity, id: &str) -> Result<()> {
     }
     let hlc = hlc::tick(tx, ctx.device_id, now_ms())?;
     let mut versions = current["field_versions"].as_object().cloned().unwrap_or_default();
+    let mut base = Map::new();
+    base.insert("deleted_at".into(), versions.get("deleted_at").cloned().unwrap_or(Value::Null));
     versions.insert("deleted_at".into(), json!(hlc));
     let at = now_ms();
     tx.execute(
@@ -596,7 +604,7 @@ fn tombstone(tx: &Transaction, ctx: &Ctx, e: &Entity, id: &str) -> Result<()> {
     )?;
     let mut changes = Map::new();
     changes.insert("deleted_at".into(), json!(at));
-    write_op(tx, ctx, e, id, "delete", current["rev"].as_i64(), &changes, &hlc)
+    write_op(tx, ctx, e, id, "delete", current["rev"].as_i64(), &changes, &base, &hlc)
 }
 
 fn reject_unknown(e: &Entity, input: &Map<String, Value>) -> Result<()> {
@@ -652,4 +660,65 @@ pub fn list(conn: &Connection, entity_name: &str, q: &ListQuery) -> Result<Vec<M
     let mut stmt = conn.prepare(&sql)?;
     let rows = stmt.query_map(params_from_iter(params), |r| row_to_map(r, e, &names))?;
     rows.collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
+}
+
+/// Converts a synced JSON value back to SQL for a column.
+fn json_to_sql(kind: Option<Kind>, v: &Value) -> SqlValue {
+    match (v, kind) {
+        (Value::Null, _) => SqlValue::Null,
+        (Value::Bool(b), _) => SqlValue::Integer(i64::from(*b)),
+        (Value::Number(n), _) => n.as_i64().map(SqlValue::Integer).unwrap_or_else(|| SqlValue::Real(n.as_f64().unwrap_or(0.0))),
+        (Value::String(s), _) => SqlValue::Text(s.clone()),
+        (other, _) => SqlValue::Text(other.to_string()),
+    }
+}
+
+/// Who created a record, carried with synced changes so another computer can insert it.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct RowMeta {
+    pub created_at: i64,
+    pub created_by: String,
+    pub device_id: String,
+}
+
+/// Applies a change received from the sync server (M9): sets the given fields and
+/// their versions, inserting the record when it is new here. Nothing is queued or
+/// audited: the computer where the change was made already did both. Field names are
+/// checked against the entity definition before they reach SQL.
+pub(crate) fn apply_remote(tx: &Transaction, entity_name: &str, id: &str, meta: &RowMeta, fields: &Map<String, Value>, versions_in: &Map<String, Value>, rev: i64) -> Result<()> {
+    let e = entity(entity_name)?;
+    for k in fields.keys() {
+        if k != "deleted_at" && !e.fields.iter().any(|f| f.name == k) {
+            return Err(invalid(k, "unknown_field"));
+        }
+    }
+    let kind_of = |k: &str| e.fields.iter().find(|f| f.name == k).map(|f| f.kind);
+    let exists: bool = tx.query_row(&format!("SELECT EXISTS (SELECT 1 FROM {} WHERE id = ?1)", e.name), [id], |r| r.get(0))?;
+    if !exists {
+        let mut cols = vec!["id", "created_at", "created_by", "device_id", "updated_hlc"];
+        let mut vals = vec![SqlValue::Text(id.into()), SqlValue::Integer(meta.created_at), SqlValue::Text(meta.created_by.clone()),
+                            SqlValue::Text(meta.device_id.clone()), SqlValue::Text(String::new())];
+        for (k, v) in fields {
+            cols.push(k.as_str());
+            vals.push(json_to_sql(kind_of(k), v));
+        }
+        let ph = (1..=cols.len()).map(|i| format!("?{i}")).collect::<Vec<_>>().join(", ");
+        tx.execute(&format!("INSERT INTO {} ({}) VALUES ({ph})", e.name, cols.join(", ")), params_from_iter(vals))?;
+    } else if !fields.is_empty() {
+        let sets: Vec<String> = fields.keys().enumerate().map(|(i, k)| format!("{k} = ?{}", i + 1)).collect();
+        let mut vals: Vec<SqlValue> = fields.iter().map(|(k, v)| json_to_sql(kind_of(k), v)).collect();
+        vals.push(SqlValue::Text(id.into()));
+        tx.execute(&format!("UPDATE {} SET {} WHERE id = ?{}", e.name, sets.join(", "), vals.len()), params_from_iter(vals))?;
+    }
+    let row = load_row(tx, e, id)?.ok_or(Error::NotFound)?;
+    let mut versions = row["field_versions"].as_object().cloned().unwrap_or_default();
+    for (k, v) in versions_in {
+        versions.insert(k.clone(), v.clone());
+    }
+    let updated = versions.values().filter_map(Value::as_str).max().unwrap_or("").to_string();
+    tx.execute(
+        &format!("UPDATE {} SET search_text = ?1, field_versions = ?2, updated_hlc = ?3, rev = ?4, sync_state = 'synced' WHERE id = ?5", e.name),
+        (search_text(e, &row), Value::Object(versions).to_string(), updated, rev, id),
+    )?;
+    Ok(())
 }

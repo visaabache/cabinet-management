@@ -161,9 +161,21 @@ shell, CI, Windows installer.
       with source data in tests; PDF and Excel export.
 
 ### M9. Sync engine
-- [ ] Idempotent push/pull, resumable; field-level merge screen; per-table checksums.
-- [ ] Simulation harness: N devices, random offline periods and conflicts, all converge.
-- [ ] Money and audit rows never auto-resolved.
+- [x] Stage 1, engine (transport-independent, `sync.rs` / `server.rs`): idempotent,
+      resumable push of each computer's operations and audit events, paged pull of the
+      server's ordered change log. A field changed after seeing the server's version is
+      applied; changed concurrently to a different value it is a conflict: the server's
+      value stays everywhere and the other is kept for a person (no last-write-wins).
+      Audit chains are checked link by link on the server; a forged or edited event is
+      refused. Unpaired or revoked computers are refused.
+- [x] Simulation harness: 4 computers, random offline work and sync timing over 8 seeds
+      (hundreds of records, deletions and conflicts); all converge to the server's data
+      and every audit chain verifies.
+- [ ] Stage 2, network: server mode on the office computer, encrypted traffic, pairing.
+- [ ] Stage 3, screens: setup choice (Solo / Office server / Join), sync status, merge
+      screen settling conflicts; seats enforced by the server (P3).
+- [ ] Per-table checksums and full resync on mismatch.
+- [ ] Money and audit rows never auto-resolved (money tables arrive with M3).
 
 ### M10. Administration
 - [ ] RBAC checked locally and on the server; device list, revoke, remote wipe.

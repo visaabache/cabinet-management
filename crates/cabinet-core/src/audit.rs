@@ -8,7 +8,7 @@ use crate::error::Result;
 
 pub const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, serde::Deserialize, PartialEq, Eq)]
 pub struct AuditEvent {
     pub device_id: String,
     pub device_seq: i64,

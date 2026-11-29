@@ -11,6 +11,8 @@ pub mod error;
 pub mod hlc;
 pub mod license;
 pub mod normalize;
+pub mod server;
+pub mod sync;
 pub mod vault;
 
 use rusqlite::{Connection, OptionalExtension};
