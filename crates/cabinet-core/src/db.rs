@@ -16,6 +16,11 @@ const MIGRATIONS: &[(i64, &str)] = &[
 /// Opens (or creates) the SQLCipher database with the raw 256-bit key and checks that
 /// the key is right before returning.
 pub fn open_encrypted(path: &Path, dek: &Dek) -> Result<Connection> {
+    // SQLCipher's codec setup is not safe when several connections are keyed at the
+    // same moment (seen as a spurious "PRAGMA key" error with parallel tests), so
+    // keying and the first read are done one connection at a time.
+    static KEYING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = KEYING.lock().unwrap_or_else(|e| e.into_inner());
     let conn = Connection::open(path)?;
     // Raw key form: x'<64 hex>' skips SQLCipher's own KDF; the DEK is already random.
     // The key is hex only, so formatting it into the pragma cannot inject SQL.
@@ -24,6 +29,7 @@ pub fn open_encrypted(path: &Path, dek: &Dek) -> Result<Connection> {
     // Reading the schema fails with "file is not a database" when the key is wrong.
     conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0))
         .map_err(|_| Error::DatabaseKeyMismatch)?;
+    drop(_guard);
     conn.execute_batch(
         "PRAGMA foreign_keys = ON;
          PRAGMA journal_mode = WAL;
