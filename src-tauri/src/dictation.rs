@@ -62,6 +62,8 @@ pub struct DictationStatus {
     selected: &'static str,
     downloading: Option<&'static str>,
     models: Vec<ModelState>,
+    /// Processor threads: with four or fewer the fast model is recommended.
+    threads: usize,
     done: u64,
     total: u64,
 }
@@ -103,6 +105,7 @@ pub fn dictation_status(app: AppHandle, state: State<Dictation>) -> Result<Dicta
         selected: selected(&dir).id,
         downloading,
         models,
+        threads: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4),
         done: state.done.load(Ordering::SeqCst),
         total: state.total.load(Ordering::SeqCst),
     })
@@ -205,6 +208,29 @@ fn download(app: &AppHandle, dir: &Path, m: &ModelInfo) -> Result<(), UiError> {
     Ok(())
 }
 
+/// Appends one line to `models/dictation.log` (timings and errors only, never audio or
+/// text), so a problem on a lawyer's computer can be diagnosed from a screenshot.
+fn trace(app: &AppHandle, msg: &str) {
+    let Ok(dir) = models_dir(app) else { return };
+    let path = dir.join("dictation.log");
+    if std::fs::metadata(&path).map(|m| m.len() > 200_000).unwrap_or(false) {
+        let _ = std::fs::remove_file(&path);
+    }
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{secs} {msg}");
+    }
+}
+
+/// The end of the diagnostic log, shown on request.
+#[tauri::command]
+pub fn dictation_log(app: AppHandle) -> String {
+    let text = models_dir(&app).ok().and_then(|d| std::fs::read_to_string(d.join("dictation.log")).ok()).unwrap_or_default();
+    let lines: Vec<&str> = text.lines().collect();
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0);
+    format!("threads={threads} avx2={}\n{}", cpu_supported(), lines[lines.len().saturating_sub(40)..].join("\n"))
+}
+
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -226,9 +252,17 @@ fn load(app: &AppHandle, state: &Dictation) -> Result<Arc<WhisperContext>, UiErr
         return Err(ui("model_missing"));
     }
     *slot = None;
+    whisper_rs::install_logging_hooks();
+    trace(app, &format!("load {} start", m.id));
+    let started = std::time::Instant::now();
     let mut ctx_params = WhisperContextParameters::default();
     ctx_params.flash_attn(true);
-    let ctx = Arc::new(WhisperContext::new_with_params(&path, ctx_params).map_err(|_| ui("model_damaged"))?);
+    let ctx = WhisperContext::new_with_params(&path, ctx_params).map_err(|e| {
+        trace(app, &format!("load {} failed: {e}", m.id));
+        ui("model_damaged")
+    })?;
+    trace(app, &format!("load {} done in {} ms", m.id, started.elapsed().as_millis()));
+    let ctx = Arc::new(ctx);
     *slot = Some((m.id, ctx.clone()));
     Ok(ctx)
 }
@@ -269,11 +303,18 @@ pub async fn dictation_transcribe(app: AppHandle, audio: String, lang: String) -
     if samples.len() < 16_000 / 4 {
         return Ok(Transcript { text: String::new(), audio_ms, took_ms: 0 });
     }
+    trace(&app, &format!("sentence received: {audio_ms} ms of audio"));
     tauri::async_runtime::spawn_blocking(move || {
         let ctx = load(&app, &app.state::<Dictation>())?;
         let started = std::time::Instant::now();
-        let text = transcribe(&ctx, &samples, &lang)?;
-        Ok(Transcript { text, audio_ms, took_ms: started.elapsed().as_millis() as u64 })
+        trace(&app, "transcribe start");
+        let result = transcribe(&ctx, &samples, &lang);
+        let took_ms = started.elapsed().as_millis() as u64;
+        match &result {
+            Ok(t) => trace(&app, &format!("transcribe done in {took_ms} ms, {} chars", t.chars().count())),
+            Err(e) => trace(&app, &format!("transcribe failed: {}", e.code)),
+        }
+        Ok(Transcript { text: result?, audio_ms, took_ms })
     })
     .await
     .map_err(|_| ui("internal"))?

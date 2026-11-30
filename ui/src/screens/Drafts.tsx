@@ -33,7 +33,7 @@ const words: Record<Lang, Record<string, string>> = {
     sec: "ث", waiting: "{n} في الانتظار", last_took: "آخر جملة ({a} ث من الكلام) استغرقت {t} ث", not_heard: "لم يُلتقط كلام واضح",
     dictate: "إملاء", stop_dictate: "إيقاف", listening: "يستمع… تكلموا بشكل طبيعي", writing: "يكتب…", model_title: "الإملاء الصوتي",
     model_text: "تتكلمون، وميزان يكتب في المقال. يعمل على هذا الحاسوب بدون إنترنت، وصوتكم لا يغادره ولا يُسجَّل. يُحمَّل نموذج اللغة مرة واحدة فقط.",
-    model_get: "تحميل", precise: "دقيق (موصى به)", fast: "سريع", mb: "ميغابايت", in_use: "مستعمل الآن", use_this: "استعمال هذا النموذج",
+    model_get: "تحميل", precise: "دقيق", fast: "سريع", recommended: "موصى به لهذا الحاسوب", diagnose: "تشخيص", mb: "ميغابايت", in_use: "مستعمل الآن", use_this: "استعمال هذا النموذج",
     precise_about: "أدق في العربية الفصحى والفرنسية. يحتاج حاسوباً حديثاً.", fast_about: "أسرع بثلاث إلى أربع مرات، وأقل دقة. للحواسيب الأبطأ.",
     slow_hint: "الإملاء بطيء على هذا الحاسوب.", try_fast: "جربوا النموذج السريع", later: "لاحقاً", model_progress: "جارٍ التحميل… {d} من {t} ميغابايت", stop_download: "إيقاف التحميل",
     dictate_tip: "نصيحة: قولوا «سطر جديد» لبدء فقرة جديدة. اختاروا «……» بزر الفراغ التالي ثم أملوا لملئه.",
@@ -53,7 +53,7 @@ const words: Record<Lang, Record<string, string>> = {
     sec: "s", waiting: "{n} en attente", last_took: "dernière phrase ({a} s de parole) : {t} s", not_heard: "aucune parole claire captée",
     dictate: "Dicter", stop_dictate: "Arrêter", listening: "À l'écoute… parlez normalement", writing: "Écriture…", model_title: "Dictée vocale",
     model_text: "Vous parlez, Mizan écrit dans l'écrit. Fonctionne sur cet ordinateur sans Internet : votre voix n'en sort pas et n'est pas enregistrée. Le modèle de langue se télécharge une seule fois.",
-    model_get: "Télécharger", precise: "Précis (recommandé)", fast: "Rapide", mb: "Mo", in_use: "Utilisé", use_this: "Utiliser ce modèle",
+    model_get: "Télécharger", precise: "Précis", fast: "Rapide", recommended: "recommandé pour cet ordinateur", diagnose: "Diagnostic", mb: "Mo", in_use: "Utilisé", use_this: "Utiliser ce modèle",
     precise_about: "Plus précis en arabe et en français. Demande un ordinateur récent.", fast_about: "Trois à quatre fois plus rapide, moins précis. Pour les ordinateurs plus lents.",
     slow_hint: "La dictée est lente sur cet ordinateur.", try_fast: "Essayer le modèle rapide", later: "Plus tard", model_progress: "Téléchargement… {d} sur {t} Mo", stop_download: "Arrêter",
     dictate_tip: "Astuce : dites « à la ligne » pour un nouveau paragraphe. Sélectionnez un « …… » avec Blanc suivant, puis dictez pour le remplir.",
@@ -314,7 +314,7 @@ function DictationStatus({ dict, w }: { dict: ReturnType<typeof useDictation>; w
 
 interface ModelStatus {
   state: "missing" | "downloading" | "ready"; supported: boolean; selected: "precise" | "fast"; downloading: "precise" | "fast" | null;
-  models: { id: "precise" | "fast"; present: boolean; size_mb: number }[]; done: number; total: number;
+  models: { id: "precise" | "fast"; present: boolean; size_mb: number }[]; threads: number; done: number; total: number;
 }
 
 export function DraftEditor({ id, onClose }: { id: string; onClose: () => void }) {
@@ -337,6 +337,7 @@ export function DraftEditor({ id, onClose }: { id: string; onClose: () => void }
   const caret = useRef<Range | null>(null);
   const [model, setModel] = useState<ModelStatus | null>(null);
   const [askModel, setAskModel] = useState(false);
+  const [diag, setDiag] = useState("");
   const dict = useDictation(lang, (text) => insertDictated(text), (err) => {
     dict.stop();
     setNote({ text: errorTextRef.current(asUiError(err)), tone: "err" });
@@ -636,7 +637,7 @@ export function DraftEditor({ id, onClose }: { id: string; onClose: () => void }
               return (
                 <div key={m.id} className={`rounded-md border bg-white px-4 py-3 ${current ? "border-navy" : "border-line"}`}>
                   <div className="flex items-baseline justify-between gap-3">
-                    <b className="text-[15px] text-navy">{m.id === "precise" ? w.precise : w.fast}</b>
+                    <b className="text-[15px] text-navy">{m.id === "precise" ? w.precise : w.fast}{(m.id === "fast") === (model.threads <= 4) && <span className="ms-2 text-[12px] font-semibold text-olive">{w.recommended}</span>}</b>
                     <small className="text-[12.5px] text-muted">{m.size_mb} {w.mb}</small>
                   </div>
                   <p className="mt-0.5 text-[13px] leading-relaxed text-muted">{m.id === "precise" ? w.precise_about : w.fast_about}</p>
@@ -656,6 +657,10 @@ export function DraftEditor({ id, onClose }: { id: string; onClose: () => void }
                 </div>
               );
             })}
+          </div>
+          <div className="mt-3">
+            <button type="button" className="text-[12.5px] font-semibold text-muted underline underline-offset-4" onClick={() => void invoke<string>("dictation_log").then(setDiag)}>{w.diagnose}</button>
+            {diag && <pre dir="ltr" className="mt-2 max-h-48 overflow-auto rounded border border-line bg-white p-2 text-start text-[11.5px] leading-snug text-ink-soft">{diag}</pre>}
           </div>
         </div>
       )}

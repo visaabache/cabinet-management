@@ -46,7 +46,11 @@ export function useDictation(lang: "ar" | "fr", onText: (text: string) => void, 
     queue.current = queue.current.then(async () => {
       setSince(Date.now());
       try {
-        const t = await invoke<Transcript>("dictation_transcribe", { audio, lang: cb.current.lang });
+        // Never wait forever: after two minutes the sentence is given up and reported.
+        const t = await Promise.race([
+          invoke<Transcript>("dictation_transcribe", { audio, lang: cb.current.lang }),
+          new Promise<never>((_, reject) => window.setTimeout(() => reject({ code: "dictation_timeout", detail: null }), 120_000)),
+        ]);
         setLast(t);
         if (t.text.trim()) cb.current.onText(t.text.trim());
       } catch (err) {
