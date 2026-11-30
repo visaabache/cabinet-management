@@ -30,7 +30,7 @@ const t = {
     path: "/", dir: "rtl", other: { lang: "fr", label: "Français", path: "/fr/" }, name: "ميزان",
     title: "ميزان — برنامج تدبير مكتب المحاماة بالمغرب، يعمل بدون إنترنت",
     description: "ميزان برنامج لتدبير مكاتب المحاماة بالمغرب: الموكلون والملفات، الجلسات والآجال، تعارض المصالح، الوثائق والنسخ الاحتياطية. بالعربية والفرنسية، مشفر، ويعمل على حاسوبكم بدون إنترنت. جربوه 30 يوماً مجاناً.",
-    nav: [["#how", "كيف يعمل"], ["#features", "المزايا"], ["#compare", "لماذا ميزان"], ["#security", "الأمان"], ["#faq", "أسئلة"]],
+    nav: [["#how", "كيف يعمل"], ["#features", "المزايا"], ["#compare", "لماذا ميزان"], ["#plans", "الاشتراك"], ["#security", "الأمان"], ["#faq", "أسئلة"]],
     download: "تحميل ميزان مجاناً", downloadShort: "تحميل", note: "30 يوماً مجاناً · بدون بطاقة بنكية · Windows 10 و 11",
     noteOther: "ميزان برنامج لحواسيب Windows. أرسلوا الرابط إلى حاسوبكم لتثبيته.", share: "إرسال الرابط إلى حاسوبي", shared: "تم نسخ الرابط",
     contact: "تحدثوا معنا على واتساب", contactMail: "راسلونا",
@@ -105,7 +105,7 @@ const t = {
     path: "/fr/", dir: "ltr", other: { lang: "ar", label: "العربية", path: "/" }, name: "Mizan",
     title: "Mizan — Logiciel de gestion de cabinet d'avocats au Maroc, hors ligne",
     description: "Mizan, le logiciel de gestion de cabinet d'avocats au Maroc : clients et dossiers, audiences et délais, conflits d'intérêts, documents et sauvegardes. En arabe et en français, chiffré, il fonctionne sur votre ordinateur sans Internet. Essai gratuit de 30 jours.",
-    nav: [["#how", "Comment ça marche"], ["#features", "Fonctions"], ["#compare", "Pourquoi Mizan"], ["#security", "Sécurité"], ["#faq", "Questions"]],
+    nav: [["#how", "Comment ça marche"], ["#features", "Fonctions"], ["#compare", "Pourquoi Mizan"], ["#plans", "Abonnement"], ["#security", "Sécurité"], ["#faq", "Questions"]],
     download: "Télécharger Mizan gratuitement", downloadShort: "Télécharger", note: "30 jours gratuits · sans carte bancaire · Windows 10 et 11",
     noteOther: "Mizan est un logiciel pour ordinateurs Windows. Envoyez-vous le lien pour l'installer sur votre poste.", share: "M'envoyer le lien", shared: "Lien copié",
     contact: "Parlons-en sur WhatsApp", contactMail: "Nous écrire",
@@ -178,6 +178,75 @@ const t = {
   },
 };
 
+
+// ---------------------------------------------------------------- added sections
+Object.assign(t.ar, {
+  demoCta: "اطلبوا عرضاً تقديمياً",
+  trust: "صُمم لمكاتب المحاماة بالمغرب · بالعربية والفرنسية · بدون اشتراك سحابي",
+  chips: [["calendar", "جلسة اليوم · 09:30", "المحكمة التجارية بالرباط"], ["shield", "تنبيه: تعارض مصالح محتمل", "«Mohamed El Alami» = «محمد العلمي»"], ["wifi", "تمت المزامنة", "4 حواسيب في المكتب"]],
+  worksWith: "يعمل مع", compat: ["Windows 10 و 11", "Word", "PDF", "OneDrive", "Google Drive", "قرص USB", "الطابعة والماسح الضوئي"],
+  dayKicker: "يوم في مكتبكم", dayTitle: "من الصباح إلى المساء، ميزان معكم", dayLede: "هكذا يبدو يوم عمل عادي مع ميزان.",
+  day: [
+    ["08:30", "قبل الذهاب إلى المحكمة", "تفتحون ميزان: جلسات اليوم، الآجال الفائتة في الأعلى، والمهام المستعجلة. بالتاريخين الميلادي والهجري."],
+    ["11:00", "موكل جديد يتصل", "قبل قبول الملف، فحص تعارض المصالح في ثوانٍ، بالعربية والحروف اللاتينية ورقم البطاقة."],
+    ["14:30", "توصلتم بتبليغ", "تختارون قاعدة الأجل وتاريخ التبليغ، فيُحسب الأجل مع تخطي العطل، ويظهر في جدول المكتب كله."],
+    ["16:00", "الحكم الابتدائي", "تُرفقون نسخة PDF بالملف. تصل إلى حواسيب زملائكم تلقائياً، مشفرة."],
+    ["18:30", "تغلقون الحاسوب", "يحفظ ميزان نسخة احتياطية مشفرة على OneDrive أو القرص الخارجي، بدون أي تدخل منكم."],
+  ],
+  tryKicker: "جربوا الآن", tryTitle: "اكتبوا اسماً، وشاهدوا تعارض المصالح",
+  tryLede: "هذا مثال حي لطريقة البحث في ميزان، على ستة أشخاص من مكتب خيالي. اكتبوا الاسم بالعربية أو بالحروف اللاتينية.",
+  tryLabel: "اسم الموكل المحتمل", tryPlaceholder: "مثال: Mohammed Alami", tryExamples: ["Mohammed Alami", "عبد الله الشرقاوي", "Atlas", "Fatima Bennani"],
+  tryEmpty: "لا يوجد أي شخص مشابه في ملفات المكتب. يمكن قبول الملف.", tryHint: "اكتبوا حرفين على الأقل.",
+  tryConflict: "تعارض: خصم في ملف مفتوح", tryClient: "موكل لدى المكتب", tryOther: "مسجل في ملف", tryMatch: "تشابه",
+  tryNote: "مثال للعرض فقط. في البرنامج، يشمل البحث كل موكليكم وخصومكم وأرقام بطائقهم.",
+  plansKicker: "الاشتراك", plansTitle: "اشتراك سنوي واحد، بلا مفاجآت", plansLede: "ابدؤوا بتجربة كاملة لمدة 30 يوماً. بعدها، اشتراك سنوي حسب عدد الحواسيب.",
+  plans: [
+    { h: "محامٍ وحده", who: "حاسوب واحد", li: ["كل المزايا بدون استثناء", "نسخ احتياطية تلقائية مشفرة", "تحديثات طيلة السنة", "مساعدة على واتساب"], cta: "trial" },
+    { h: "مكتب", who: "من 2 إلى 10 حواسيب", li: ["كل مزايا المحامي وحده", "خادم المكتب على أحد حواسيبكم", "مزامنة كل دقيقة، حتى بدون إنترنت", "إيقاف حاسوب ضائع فوراً", "مساعدة في الإعداد الأول"], cta: "quote", best: "الأكثر طلباً" },
+    { h: "مكتب كبير", who: "أكثر من 10 حواسيب", li: ["كل مزايا المكتب", "إعداد ونقل المعطيات معكم", "تكوين فريق المكتب", "متابعة خاصة"], cta: "quote" },
+  ],
+  planNote: "السعر حسب عدد الحواسيب. اطلبوا عرضاً، نجيبكم في نفس اليوم.", quote: "اطلبوا عرض سعر", startTrial: "ابدؤوا التجربة",
+});
+Object.assign(t.fr, {
+  demoCta: "Demander une démonstration",
+  trust: "Conçu pour les cabinets d'avocats au Maroc · arabe et français · sans abonnement cloud",
+  chips: [["calendar", "Audience du jour · 09:30", "Tribunal de commerce de Rabat"], ["shield", "Alerte : conflit d'intérêts possible", "« Mohamed El Alami » = « محمد العلمي »"], ["wifi", "Synchronisé", "4 postes au cabinet"]],
+  worksWith: "Fonctionne avec", compat: ["Windows 10 et 11", "Word", "PDF", "OneDrive", "Google Drive", "Clé USB", "Imprimante et scanner"],
+  dayKicker: "Une journée au cabinet", dayTitle: "Du matin au soir, Mizan vous accompagne", dayLede: "Voici une journée ordinaire avec Mizan.",
+  day: [
+    ["08:30", "Avant de partir au tribunal", "Vous ouvrez Mizan : les audiences du jour, les délais dépassés en tête, les tâches urgentes. En dates grégorienne et hégirienne."],
+    ["11:00", "Un nouveau client appelle", "Avant d'accepter le dossier, vérification des conflits d'intérêts en quelques secondes, en arabe, en lettres latines et par n° de CIN."],
+    ["14:30", "Une notification arrive", "Vous choisissez la règle de délai et la date de notification : l'échéance est calculée hors jours fériés et apparaît dans l'agenda de tout le cabinet."],
+    ["16:00", "Le jugement de première instance", "Vous joignez le PDF au dossier. Il arrive chiffré sur les postes de vos confrères, automatiquement."],
+    ["18:30", "Vous éteignez l'ordinateur", "Mizan enregistre une sauvegarde chiffrée sur OneDrive ou le disque externe, sans rien vous demander."],
+  ],
+  tryKicker: "Essayez maintenant", tryTitle: "Tapez un nom, voyez le conflit d'intérêts",
+  tryLede: "Un exemple en direct de la recherche de Mizan, sur six personnes d'un cabinet fictif. Écrivez le nom en arabe ou en lettres latines.",
+  tryLabel: "Nom du futur client", tryPlaceholder: "Ex. : محمد العلمي", tryExamples: ["محمد العلمي", "Abdellah Cherkaoui", "Atlas", "Fatima Bennani"],
+  tryEmpty: "Aucune personne ressemblante dans les dossiers du cabinet. Le dossier peut être accepté.", tryHint: "Tapez au moins deux lettres.",
+  tryConflict: "Conflit : adversaire dans un dossier ouvert", tryClient: "Client du cabinet", tryOther: "Partie à un dossier", tryMatch: "ressemblance",
+  tryNote: "Exemple de démonstration. Dans le logiciel, la recherche porte sur tous vos clients, adversaires et n° de pièces.",
+  plansKicker: "Abonnement", plansTitle: "Un abonnement annuel, sans surprise", plansLede: "Commencez par un essai complet de 30 jours. Ensuite, un abonnement annuel selon le nombre de postes.",
+  plans: [
+    { h: "Avocat seul", who: "Un ordinateur", li: ["Toutes les fonctions, sans exception", "Sauvegardes automatiques chiffrées", "Mises à jour toute l'année", "Assistance sur WhatsApp"], cta: "trial" },
+    { h: "Cabinet", who: "De 2 à 10 postes", li: ["Tout l'abonnement Avocat seul", "Serveur du cabinet sur l'un de vos ordinateurs", "Synchronisation chaque minute, même sans Internet", "Blocage immédiat d'un poste perdu", "Aide à la première installation"], cta: "quote", best: "Le plus demandé" },
+    { h: "Grand cabinet", who: "Plus de 10 postes", li: ["Tout l'abonnement Cabinet", "Installation et reprise des données avec vous", "Formation de l'équipe", "Suivi dédié"], cta: "quote" },
+  ],
+  planNote: "Tarif selon le nombre de postes. Demandez un devis : réponse le jour même.", quote: "Demander un devis", startTrial: "Commencer l'essai",
+});
+t.ar.faq.splice(3, 0, ["كيف أحصل على الاشتراك؟", "تواصلوا معنا. بعد الأداء، نرسل لكم مفتاح اشتراك تلصقونه في الإعدادات، فيعمل البرنامج سنة كاملة على عدد الحواسيب المتفق عليه."]);
+t.fr.faq.splice(3, 0, ["Comment obtenir l'abonnement ?", "Contactez-nous. Après paiement, nous vous envoyons une clé d'abonnement à coller dans les paramètres : le logiciel fonctionne un an sur le nombre de postes convenu."]);
+
+// The six people of the fictitious firm used by the live conflict check.
+const demoPeople = [
+  { ar: "محمد العلمي", lat: "Mohamed El Alami", role: "client", matter: { ar: "العلمي ضد شركة أطلس", fr: "Alami c/ Atlas" } },
+  { ar: "شركة أطلس للعقار", lat: "Atlas Immobilier SARL", role: "adverse", org: true, matter: { ar: "العلمي ضد شركة أطلس", fr: "Alami c/ Atlas" } },
+  { ar: "فاطمة الزهراء بناني", lat: "Fatima Zahra Bennani", role: "client", matter: { ar: "بناني — طلاق للشقاق", fr: "Bennani — divorce" } },
+  { ar: "عبد الله الشرقاوي", lat: "Abdellah Cherkaoui", role: "adverse", matter: { ar: "الناصري ضد الشرقاوي", fr: "Naciri c/ Cherkaoui" } },
+  { ar: "يوسف الناصري", lat: "Youssef Naciri", role: "client", matter: { ar: "الناصري ضد الشرقاوي", fr: "Naciri c/ Cherkaoui" } },
+  { ar: "خديجة التازي", lat: "Khadija Tazi", role: "other", matter: { ar: "بناني — طلاق للشقاق", fr: "Bennani — divorce" } },
+];
+
 function shot(lang, name, alt, priority = false) {
   const base = `/img/${lang}-${name}`;
   return `<img src="${base}.jpg" srcset="${base}-sm.jpg 1360w, ${base}.jpg 2720w" sizes="(max-width: 980px) 100vw, 1180px" alt="${esc(alt)}" width="2720" height="1700" ${priority ? 'fetchpriority="high"' : 'loading="lazy" decoding="async"'}>`;
@@ -190,6 +259,7 @@ function page(lang) {
   const share = (cls = "btn-ghost") => `<button type="button" class="btn ${cls} share" data-share>${icon.share}<span data-share-label>${esc(L.share)}</span></button>`;
   const contact = (cls = "btn-ghost") => contactHref
     ? `<a class="btn ${cls}" href="${esc(contactHref)}"${wa ? ' target="_blank" rel="noopener"' : ""}>${wa ? icon.whatsapp : ""}${esc(wa ? L.contact : L.contactMail)}</a>` : "";
+  const demo = (cls = "btn-ghost") => contactHref ? `<a class="btn ${cls}" href="${esc(contactHref)}"${wa ? ' target="_blank" rel="noopener"' : ""}>${esc(L.demoCta)}</a>` : "";
   const notes = `<span class="btn-note dl-note-win">${esc(L.note)}</span><span class="btn-note dl-note-other">${esc(L.noteOther)}</span>`;
   const ld = [
     {
@@ -252,7 +322,7 @@ ${origin ? `<meta property="og:url" content="${abs(L.path)}">\n<meta property="o
         <p class="eyebrow">${esc(L.eyebrow)}</p>
         <h1>${L.h1.split("|").map((part) => part.replace(/^<em>(.*)<\/em>$/, (_, x) => `<em>${esc(x)}</em>`).replace(/^(?!<em>)(.*)$/, (_, x) => esc(x))).join("<br>")}</h1>
         <p class="lede">${esc(L.lede)}</p>
-        <div class="cta">${dl()}${share()}${contact()}</div>
+        <div class="cta">${dl()}${share()}${demo()}</div>
         ${notes}
         <ul class="reassure">${L.reassure.map(([i, s]) => `<li>${icon[i]}${esc(s)}</li>`).join("")}</ul>
       </div>
@@ -261,10 +331,19 @@ ${origin ? `<meta property="og:url" content="${abs(L.path)}">\n<meta property="o
   </section>
   <div class="wrap stage">
     <figure class="window">${shot(lang, "dashboard", L.heroAlt, true)}</figure>
+    ${L.chips.map(([i, a, b], n) => `<div class="chip chip-${n + 1}" aria-hidden="true"><span class="chip-icon">${icon[i]}</span><span><b>${esc(a)}</b><small>${esc(b)}</small></span></div>`).join("")}
   </div>
+  <div class="wrap compat"><span>${esc(L.worksWith)}</span><ul>${L.compat.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></div>
 
   <section class="proof" aria-label="${lang === "ar" ? "ميزان بالأرقام" : "Mizan en chiffres"}">
     <div class="wrap"><ul>${L.proof.map(([n, s]) => `<li class="reveal"><b>${n}</b><span>${esc(s)}</span></li>`).join("")}</ul></div>
+  </section>
+
+  <section id="day">
+    <div class="wrap">
+      <header class="section-head reveal"><p class="kicker">${esc(L.dayKicker)}</p><h2>${esc(L.dayTitle)}</h2><p>${esc(L.dayLede)}</p></header>
+      <ol class="day">${L.day.map(([time, h, p]) => `<li class="reveal"><time>${time}</time><div><h3>${esc(h)}</h3><p>${esc(p)}</p></div></li>`).join("")}</ol>
+    </div>
   </section>
 
   <section id="how">
@@ -291,6 +370,25 @@ ${origin ? `<meta property="og:url" content="${abs(L.path)}">\n<meta property="o
     </div>
   </section>
 
+  <section id="try">
+    <div class="wrap">
+      <div class="try reveal">
+        <div class="try-text">
+          <p class="kicker">${esc(L.tryKicker)}</p>
+          <h2>${esc(L.tryTitle)}</h2>
+          <p>${esc(L.tryLede)}</p>
+          <p class="try-note">${esc(L.tryNote)}</p>
+        </div>
+        <div class="try-box">
+          <label for="try-name">${esc(L.tryLabel)}</label>
+          <input id="try-name" type="search" autocomplete="off" spellcheck="false" placeholder="${esc(L.tryPlaceholder)}">
+          <div class="try-examples">${L.tryExamples.map((x) => `<button type="button" data-try="${esc(x)}">${esc(x)}</button>`).join("")}</div>
+          <ul class="try-results" id="try-results" aria-live="polite"></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section id="compare">
     <div class="wrap">
       <header class="section-head reveal"><p class="kicker">${esc(L.compareKicker)}</p><h2>${esc(L.compareTitle)}</h2><p>${esc(L.compareLede)}</p></header>
@@ -304,12 +402,13 @@ ${origin ? `<meta property="og:url" content="${abs(L.path)}">\n<meta property="o
     </div>
   </section>
 
-  <section id="office">
+  <section id="plans">
     <div class="wrap">
-      <header class="section-head reveal"><p class="kicker">${esc(L.officeKicker)}</p><h2>${esc(L.officeTitle)}</h2><p>${esc(L.officeLede)}</p></header>
-      <div class="editions">
-        ${[[L.solo, ""], [L.firm, "firm"]].map(([e, c]) => `<article class="reveal ${c}"><h3>${esc(e.h)}</h3><p class="who">${esc(e.who)}</p><ol>${e.li.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></article>`).join("")}
+      <header class="section-head reveal"><p class="kicker">${esc(L.plansKicker)}</p><h2>${esc(L.plansTitle)}</h2><p>${esc(L.plansLede)}</p></header>
+      <div class="plans">
+        ${L.plans.map((pl) => `<article class="plan reveal${pl.best ? " best" : ""}">${pl.best ? `<span class="badge">${esc(pl.best)}</span>` : ""}<h3>${esc(pl.h)}</h3><p class="who">${esc(pl.who)}</p><ul>${pl.li.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${pl.cta === "trial" || !contactHref ? `<a class="btn ${pl.best ? "btn-gold" : "btn-ink"}" href="${esc(cfg.download_url)}" rel="nofollow">${esc(L.startTrial)}</a>` : `<a class="btn ${pl.best ? "btn-gold" : "btn-ink"}" href="${esc(contactHref)}"${wa ? ' target="_blank" rel="noopener"' : ""}>${esc(L.quote)}</a>`}</article>`).join("")}
       </div>
+      <p class="compare-note">${esc(L.planNote)}</p>
     </div>
   </section>
 
@@ -351,40 +450,15 @@ ${origin ? `<meta property="og:url" content="${abs(L.path)}">\n<meta property="o
   </div>
 </footer>
 <script src="/site.js" defer></script>
-<script type="application/json" id="i18n">${JSON.stringify({ shared: L.shared, title: L.title, url: cfg.download_url })}</script>
+<script type="application/json" id="i18n">${JSON.stringify({ shared: L.shared, title: L.title, url: cfg.download_url, lang, people: demoPeople, w: { empty: L.tryEmpty, hint: L.tryHint, conflict: L.tryConflict, client: L.tryClient, other: L.tryOther, match: L.tryMatch } })}</script>
 </body>
 </html>
 `;
 }
 
-const script = `// Header on scroll, gentle reveals, and the "send me the link" button on phones.
-(() => {
-  const top = document.getElementById("top");
-  const onScroll = () => top.classList.toggle("scrolled", scrollY > 24);
-  onScroll();
-  addEventListener("scroll", onScroll, { passive: true });
-
-  const io = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
-    for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
-  }, { rootMargin: "0px 0px -8% 0px" }) : null;
-  document.querySelectorAll(".reveal").forEach((el) => io ? io.observe(el) : el.classList.add("in"));
-
-  const t = JSON.parse(document.getElementById("i18n").textContent);
-  document.querySelectorAll("[data-share]").forEach((b) => b.addEventListener("click", async () => {
-    const page = location.href.split("#")[0];
-    try {
-      if (navigator.share) { await navigator.share({ title: t.title, url: page }); return; }
-      await navigator.clipboard.writeText(page);
-      b.querySelector("[data-share-label]").textContent = t.shared;
-    } catch { /* closed or not allowed */ }
-  }));
-})();
-`;
-
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, "fr"), { recursive: true });
 cpSync(join(here, "src"), out, { recursive: true });
-writeFileSync(join(out, "site.js"), script);
 writeFileSync(join(out, "index.html"), page("ar"));
 writeFileSync(join(out, "fr", "index.html"), page("fr"));
 writeFileSync(join(out, "404.html"), page("ar").replace("<title>", '<meta name="robots" content="noindex">\n<title>'));
