@@ -287,6 +287,12 @@ impl Session {
         Ok(self.conn.query_row("SELECT value FROM app_meta WHERE key = ?1", [key], |r| r.get(0)).optional()?)
     }
 
+    /// The activated licence as issued (MIZAN-1...), sent with online requests (text
+    /// from photos) so the vendor's server can check it.
+    pub fn license_text(&self) -> Result<Option<String>> {
+        self.meta("license")
+    }
+
     /// Licence status at a given time (ADR-0007).
     pub fn license_status_at(&self, now: i64) -> Result<license::Status> {
         let installed: i64 = self.conn.query_row("SELECT created_at FROM device WHERE id = ?1", [&self.device_id], |r| r.get(0))?;

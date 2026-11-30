@@ -1,0 +1,116 @@
+// Mizan website (static pages) and one service: reading text from a photo or a PDF
+// (OCR) for the desktop app, through Google Cloud Vision.
+//
+// Only Mizan installations with a valid licence may use it: each request carries the
+// licence, whose Ed25519 signature is checked against the vendor's public key. The
+// Google key is a Cloudflare secret (GOOGLE_VISION_KEY) and never reaches the app.
+// Images and text pass through without being stored or logged.
+
+export const VENDOR_PUBLIC_KEY = "53366da312a92e3d6ef6adbd0039d82830d32e707d3b888d23269d2335b5b320";
+const GRACE_DAYS = 14;
+const MAX_BASE64 = 14 * 1024 * 1024; // about 10 MB of file
+const MAX_PDF_PAGES = 30;
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname === "/api/ocr") return ocr(request, env);
+    return env.ASSETS.fetch(request);
+  },
+};
+
+const json = (status, body) => new Response(JSON.stringify(body), {
+  status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+});
+
+function b64urlBytes(s) {
+  const b64 = s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4);
+  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+}
+const hexBytes = (h) => Uint8Array.from(h.match(/../g), (x) => parseInt(x, 16));
+
+/** The licence's content when its signature is the vendor's and it is not expired. */
+export async function verifyLicense(text, keyHex = VENDOR_PUBLIC_KEY, today = new Date()) {
+  const m = /^MIZAN-1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec((text || "").trim());
+  if (!m) return null;
+  try {
+    const payload = b64urlBytes(m[1]);
+    const sig = b64urlBytes(m[2]);
+    const key = await crypto.subtle.importKey("raw", hexBytes(keyHex), { name: "Ed25519" }, false, ["verify"]);
+    if (!(await crypto.subtle.verify("Ed25519", key, sig, payload))) return null;
+    const lic = JSON.parse(new TextDecoder().decode(payload));
+    const end = new Date(`${lic.expires}T23:59:59Z`);
+    if (Number.isNaN(end.getTime())) return null;
+    end.setUTCDate(end.getUTCDate() + GRACE_DAYS);
+    return end >= today ? lic : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Paragraphs of one page of Vision's fullTextAnnotation, lines rejoined. */
+export function pageParagraphs(page) {
+  const out = [];
+  for (const block of page.blocks ?? []) {
+    for (const para of block.paragraphs ?? []) {
+      let text = "";
+      for (const word of para.words ?? []) {
+        for (const sym of word.symbols ?? []) {
+          text += sym.text ?? "";
+          const brk = sym.property?.detectedBreak?.type;
+          if (brk === "SPACE" || brk === "SURE_SPACE" || brk === "EOL_SURE_SPACE" || brk === "LINE_BREAK") text += " ";
+          else if (brk === "HYPHEN") text += "";
+        }
+      }
+      text = text.replace(/\s+/g, " ").replace(/\s+([،,.:؛;!?؟)])/g, "$1").trim();
+      if (text) out.push(text);
+    }
+  }
+  return out;
+}
+
+async function vision(env, path, body) {
+  const r = await fetch(`https://vision.googleapis.com/v1/${path}?key=${encodeURIComponent(env.GOOGLE_VISION_KEY)}`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`vision ${r.status}`);
+  return data;
+}
+
+async function ocr(request, env) {
+  if (request.method !== "POST") return json(405, { error: "method" });
+  if (!env.GOOGLE_VISION_KEY) return json(503, { error: "not_configured" });
+  const lic = await verifyLicense(request.headers.get("x-mizan-license"), env.LICENSE_PUBLIC_KEY || VENDOR_PUBLIC_KEY);
+  if (!lic) return json(403, { error: "license" });
+  let input;
+  try { input = await request.json(); } catch { return json(400, { error: "bad_request" }); }
+  const { mime, data } = input ?? {};
+  if (typeof data !== "string" || !data || data.length > MAX_BASE64) return json(413, { error: "too_large" });
+  const hints = { languageHints: ["ar", "fr"] };
+  const features = [{ type: "DOCUMENT_TEXT_DETECTION" }];
+  try {
+    const pages = [];
+    if (mime === "application/pdf") {
+      // Vision reads at most 5 pages of a PDF per request; the first one tells how many there are.
+      const read = async (want) => {
+        const res = await vision(env, "files:annotate", { requests: [{ inputConfig: { content: data, mimeType: "application/pdf" }, features, imageContext: hints, pages: want }] });
+        const file = res.responses?.[0] ?? {};
+        for (const p of file.responses ?? []) pages.push(p.fullTextAnnotation?.pages?.[0] ? pageParagraphs(p.fullTextAnnotation.pages[0]) : []);
+        return file.totalPages ?? 0;
+      };
+      const total = Math.min(await read([1]), MAX_PDF_PAGES);
+      for (let first = 2; first <= total; first += 5) {
+        await read(Array.from({ length: Math.min(5, total - first + 1) }, (_, i) => first + i));
+      }
+    } else if (/^image\/(jpeg|png|webp|gif|bmp|tiff)$/.test(mime)) {
+      const res = await vision(env, "images:annotate", { requests: [{ image: { content: data }, features, imageContext: hints }] });
+      for (const p of res.responses?.[0]?.fullTextAnnotation?.pages ?? []) pages.push(pageParagraphs(p));
+    } else {
+      return json(415, { error: "type" });
+    }
+    return json(200, { pages });
+  } catch {
+    return json(502, { error: "vision" });
+  }
+}

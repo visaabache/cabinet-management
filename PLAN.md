@@ -228,8 +228,13 @@ shell, CI, Windows installer.
       checked by SHA-256; audio is never written to disk. Needs an AVX2 processor.
       A fast model (small, 181 MB, 3-4x faster) for slower computers; the time each
       sentence took is shown, and Mizan suggests the fast model when dictation lags.
-- [ ] Text from scanned printed pages without Internet; handwriting only if the firm
-      accepts sending the image out, with consent each time.
+- [x] Text from a photo or a PDF, handwriting included (decided 2026-11-30: Google
+      Cloud Vision, with consent before each file). The app sends the file to the
+      vendor's worker (site/worker.js), which checks the licence signature and holds
+      the Google key as a Cloudflare secret; nothing is stored. The text opens as a new
+      draft or is inserted at the cursor, then exports to Word or PDF. Each sending is
+      in the activity log (file name and pages). Requires an activated licence.
+- [ ] Text from printed pages without Internet (Windows OCR) as an alternative.
 - [ ] Firm settings for the bar (هيئة) and city, so the templates fill them too.
 
 ## Top risks

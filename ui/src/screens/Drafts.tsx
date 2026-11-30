@@ -14,6 +14,7 @@ import type { Lang } from "../i18n";
 import { BLANK, buildBody, TEMPLATES, type Template, type TemplateId } from "../drafts/templates";
 import { parseBody, readFrom, renderInto, wordCount, type Body } from "../drafts/model";
 import { spokenParts, useDictation } from "../drafts/dictation";
+import { chooseScan, readScan, scanBody, scanLang, type ChosenFile } from "../drafts/scan";
 import { listen } from "@tauri-apps/api/event";
 import { Badge, Empty, PageHeader, SubList, useList } from "./Records";
 
@@ -30,6 +31,10 @@ const words: Record<Lang, Record<string, string>> = {
     start: "محاذاة لليمين", center: "توسيط", end: "محاذاة لليسار", justify: "ضبط", undo: "تراجع", redo: "إعادة",
     hint: "كل «……» فراغ يجب ملؤه. اضغطوا «الفراغ التالي» للانتقال إليه.", filed_in: "في الملف: {m}",
     need_matter: "اربطوا المقال بملف لحفظه في وثائقه.", ar: "العربية", fr: "Français",
+    from_scan: "من صورة أو PDF", insert_scan: "نص من صورة", scan_title: "قراءة النص من صورة أو PDF",
+    scan_consent: "سيُرسَل الملف «{f}» عبر الإنترنت إلى خدمة Google Cloud Vision لقراءة النص (المكتوب باليد أو المطبوع)، ولا يُحتفظ به بعد القراءة. لا ترسلوا وثيقة لا يسمح موكلكم بإرسالها.",
+    scan_send: "إرسال وقراءة النص", scan_reading: "جارٍ قراءة النص… قد يستغرق ذلك دقيقة لملف PDF طويل.", scan_empty: "لم يُعثر على نص في هذا الملف.",
+    scan_check: "راجعوا النص المقروء قبل استعماله: قد تخطئ القراءة في الخط اليدوي.",
     sec: "ث", waiting: "{n} في الانتظار", last_took: "آخر جملة ({a} ث من الكلام) استغرقت {t} ث", not_heard: "لم يُلتقط كلام واضح",
     dictate: "إملاء", stop_dictate: "إيقاف", listening: "يستمع… تكلموا بشكل طبيعي", writing: "يكتب…", model_title: "الإملاء الصوتي",
     model_text: "تتكلمون، وميزان يكتب في المقال. يعمل على هذا الحاسوب بدون إنترنت، وصوتكم لا يغادره ولا يُسجَّل. يُحمَّل نموذج اللغة مرة واحدة فقط.",
@@ -50,6 +55,10 @@ const words: Record<Lang, Record<string, string>> = {
     start: "Aligner à gauche", center: "Centrer", end: "Aligner à droite", justify: "Justifier", undo: "Annuler", redo: "Rétablir",
     hint: "Chaque « …… » est un blanc à compléter. « Blanc suivant » vous y amène.", filed_in: "Dossier : {m}",
     need_matter: "Rattachez l'écrit à un dossier pour le classer dans ses documents.", ar: "العربية", fr: "Français",
+    from_scan: "Depuis une photo ou un PDF", insert_scan: "Texte d'une photo", scan_title: "Lire le texte d'une photo ou d'un PDF",
+    scan_consent: "Le fichier « {f} » sera envoyé par Internet au service Google Cloud Vision pour en lire le texte (manuscrit ou imprimé) ; il n'est pas conservé après la lecture. N'envoyez pas un document que votre client ne vous autorise pas à transmettre.",
+    scan_send: "Envoyer et lire le texte", scan_reading: "Lecture du texte… jusqu'à une minute pour un long PDF.", scan_empty: "Aucun texte trouvé dans ce fichier.",
+    scan_check: "Relisez le texte lu avant de l'utiliser : la lecture de l'écriture manuscrite peut se tromper.",
     sec: "s", waiting: "{n} en attente", last_took: "dernière phrase ({a} s de parole) : {t} s", not_heard: "aucune parole claire captée",
     dictate: "Dicter", stop_dictate: "Arrêter", listening: "À l'écoute… parlez normalement", writing: "Écriture…", model_title: "Dictée vocale",
     model_text: "Vous parlez, Mizan écrit dans l'écrit. Fonctionne sur cet ordinateur sans Internet : votre voix n'en sort pas et n'est pas enregistrée. Le modèle de langue se télécharge une seule fois.",
@@ -66,7 +75,8 @@ const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w
 export const DraftNav = createContext<(id: string) => void>(() => {});
 
 export const templateName = (lang: Lang, id: unknown) =>
-  TEMPLATES[lang].find((t) => t.id === id)?.name ?? TEMPLATES.ar.find((t) => t.id === id)?.name ?? "";
+  id === "scan" ? (lang === "ar" ? "نص من صورة" : "Texte d'une photo")
+    : TEMPLATES[lang].find((t) => t.id === id)?.name ?? TEMPLATES.ar.find((t) => t.id === id)?.name ?? "";
 
 // ---------------------------------------------------------- filling templates
 
@@ -201,6 +211,73 @@ function NewDraft({ matterId, onCreated, onCancel }: { matterId: string | null; 
   );
 }
 
+// ---------------------------------------------------------------- photo / PDF to text
+
+/** Choose a file, ask for consent, read it: calls `onText` with the pages' paragraphs. */
+function useScanFlow(onText: (pages: string[][], file: ChosenFile) => Promise<void> | void) {
+  const { errorText } = useI18n();
+  const [file, setFile] = useState<ChosenFile | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const start = async () => {
+    setError("");
+    try { const f = await chooseScan(); if (f) setFile(f); }
+    catch (err) { setError(errorText(asUiError(err))); }
+  };
+  const send = async () => {
+    if (!file) return;
+    setBusy(true); setError("");
+    try {
+      const pages = await readScan(file);
+      await onText(pages, file);
+      setFile(null);
+    } catch (err) { setError(errorText(asUiError(err))); }
+    finally { setBusy(false); }
+  };
+  return { file, busy, error, start, send, cancel: () => { setFile(null); setError(""); } };
+}
+
+function ScanDialog({ flow, w }: { flow: ReturnType<typeof useScanFlow>; w: Record<string, string> }) {
+  if (!flow.file && !flow.error) return null;
+  return createPortal(
+    <div className="fixed inset-0 z-50 grid place-items-center bg-navy/40 p-6" role="dialog" aria-modal="true">
+      <div className="w-full max-w-lg rounded-lg border border-line bg-sheet p-6 shadow-2xl">
+        <h2 className="sheet-title">{w.scan_title}</h2>
+        {flow.file && <p className="mt-3 text-[14px] leading-relaxed text-ink-soft">{fill(w.scan_consent, { f: flow.file.name })}</p>}
+        {flow.busy && <p className="mt-3 text-[13.5px] font-semibold text-[#7d6131]">{w.scan_reading}</p>}
+        {flow.error && <p className="error mt-3">{flow.error}</p>}
+        <div className="mt-5 flex gap-2">
+          {flow.file && <button type="button" className="btn-primary" onClick={flow.send} disabled={flow.busy}>{w.scan_send}</button>}
+          <button type="button" className="btn-ghost" onClick={flow.cancel} disabled={flow.busy}>{w.cancel}</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** «From a photo or PDF»: reads the file and opens the text as a new draft. */
+function ScanToDraft({ matterId }: { matterId: string | null }) {
+  const { lang: uiLang } = useI18n();
+  const w = words[uiLang];
+  const open = useContext(DraftNav);
+  const flow = useScanFlow(async (pages, file) => {
+    if (!pages.flat().some((p) => p.trim())) throw { code: "ocr_empty", detail: null };
+    const title = file.name.replace(/\.[^.]+$/, "");
+    const rec = await records.create("draft", { matter_id: matterId, title, template: "scan", lang: scanLang(pages), body: JSON.stringify(scanBody(pages)) });
+    open(rec.id);
+  });
+  return (
+    <>
+      <button type="button" className="btn-outline" onClick={flow.start}>
+        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7 12h10" /></svg>
+        {w.from_scan}
+      </button>
+      <ScanDialog flow={flow} w={w} />
+    </>
+  );
+}
+
 // ---------------------------------------------------------------- lists
 
 function DraftRow({ d, showMatter }: { d: Rec; showMatter?: boolean }) {
@@ -232,6 +309,7 @@ export function MatterDrafts({ matterId }: { matterId: string }) {
   return (
     <SubList title={w.title} addLabel={w.new} adding={adding} setAdding={setAdding}
       form={<NewDraft matterId={matterId} onCreated={open} onCancel={() => setAdding(false)} />}>
+      {!adding && <div className="mb-3"><ScanToDraft matterId={matterId} /></div>}
       {rows?.length === 0 && !adding && <Empty text={w.none} />}
       <ul className="divide-y divide-line">{rows?.map((d) => <DraftRow key={d.id} d={d} />)}</ul>
     </SubList>
@@ -247,7 +325,7 @@ export function DraftsPage() {
   const [rows] = useList("draft", { search, limit: 1000 });
   return (
     <>
-      <PageHeader title={w.title} sub={w.sub} action={!adding && <button type="button" className="btn-primary" onClick={() => setAdding(true)}>+ {w.new}</button>} />
+      <PageHeader title={w.title} sub={w.sub} action={!adding && <><ScanToDraft matterId={null} /><button type="button" className="btn-primary" onClick={() => setAdding(true)}>+ {w.new}</button></>} />
       <div className="px-10 pb-12">
         {adding && <div className="card mb-6"><NewDraft matterId={null} onCreated={open} onCancel={() => setAdding(false)} /></div>}
         <input type="search" className="field mb-4 max-w-md" placeholder={w.search} value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -412,6 +490,22 @@ export function DraftEditor({ id, onClose }: { id: string; onClose: () => void }
       setNote({ text: errorTextRef.current(asUiError(err)), tone: "err" });
     } finally { off(); }
   }
+
+  const scan = useScanFlow((pages) => {
+    const paras = pages.flat().filter((p) => p.trim());
+    if (!paras.length) throw { code: "ocr_empty", detail: null };
+    const root = sheet.current;
+    if (!root) return;
+    root.focus();
+    const sel = window.getSelection();
+    let range = caret.current && root.contains(caret.current.startContainer) ? caret.current : null;
+    if (!range) { range = document.createRange(); range.selectNodeContents(root); range.collapse(false); }
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+    paras.forEach((p, i) => { if (i > 0) document.execCommand("insertParagraph"); document.execCommand("insertText", false, p); });
+    changed();
+    setNote({ text: w.scan_check, tone: "ok" });
+  });
 
   const slow = !!dict.last && dict.last.text !== "" && dict.last.took_ms > dict.last.audio_ms * 1.6 && model?.selected === "precise";
 
@@ -607,6 +701,11 @@ export function DraftEditor({ id, onClose }: { id: string; onClose: () => void }
           {tools.map((t, i) => t === null
             ? <span key={`s${i}`} className="mx-1.5 h-5 w-px bg-line-strong" />
             : <button key={t.key} type="button" className="draft-tool" title={t.label} aria-label={t.label} onMouseDown={(e) => { e.preventDefault(); t.run(); }}>{t.el}</button>)}
+          <span className="mx-1.5 h-5 w-px bg-line-strong" />
+          <button type="button" className="draft-tool gap-1.5 !flex" onMouseDown={(e) => { e.preventDefault(); void scan.start(); }}>
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7 12h10" /></svg>{w.insert_scan}
+          </button>
+          <ScanDialog flow={scan} w={w} />
           <span className="mx-1.5 h-5 w-px bg-line-strong" />
           <button type="button" className="draft-tool gap-1.5 !flex text-brass-2 !text-[#7d6131]" onMouseDown={(e) => { e.preventDefault(); nextBlank(); }}>
             <span className="font-serif text-[15px] leading-none">……</span>{w.next_blank}
