@@ -69,17 +69,23 @@ export function pageParagraphs(page) {
   return out;
 }
 
+/** Google's own error (e.g. API not enabled, billing off), passed on to the app. */
+class VisionError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
 async function vision(env, path, body) {
   const r = await fetch(`https://vision.googleapis.com/v1/${path}?key=${encodeURIComponent(env.GOOGLE_VISION_KEY)}`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
   });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`vision ${r.status}`);
+  const err = data.error ?? data.responses?.[0]?.error ?? data.responses?.[0]?.responses?.[0]?.error;
+  if (!r.ok || err) throw new VisionError(r.status, err?.message ?? `HTTP ${r.status}`);
   return data;
 }
 
 async function ocr(request, env) {
-  if (request.method !== "POST") return json(405, { error: "method" });
+  if (request.method !== "POST") return json(405, { error: "method", configured: !!env.GOOGLE_VISION_KEY });
   if (!env.GOOGLE_VISION_KEY) return json(503, { error: "not_configured" });
   const lic = await verifyLicense(request.headers.get("x-mizan-license"), env.LICENSE_PUBLIC_KEY || VENDOR_PUBLIC_KEY);
   if (!lic) return json(403, { error: "license" });
@@ -110,7 +116,7 @@ async function ocr(request, env) {
       return json(415, { error: "type" });
     }
     return json(200, { pages });
-  } catch {
-    return json(502, { error: "vision" });
+  } catch (e) {
+    return json(502, { error: "vision", status: e.status ?? 0, message: String(e.message ?? e).slice(0, 300) });
   }
 }

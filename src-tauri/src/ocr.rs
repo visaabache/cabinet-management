@@ -79,11 +79,19 @@ pub async fn ocr_scan(state: State<'_, AppState>, name: String, mime: String, da
         Err(ureq::Error::Status(413, _)) => return Err(ui("ocr_too_large")),
         Err(ureq::Error::Status(415, _)) => return Err(ui("ocr_type")),
         Err(ureq::Error::Status(503, _)) => return Err(ui("ocr_not_configured")),
-        Err(ureq::Error::Status(_, _)) => return Err(ui("ocr_failed")),
+        Err(ureq::Error::Status(code, r)) => {
+            // Show the server's reason (Google's message, or that the page is not the service).
+            let body = r.into_string().unwrap_or_default();
+            let reason = serde_json::from_str::<Value>(&body).ok()
+                .map(|v| format!("{} {}", v.get("error").and_then(Value::as_str).unwrap_or(""), v.get("message").and_then(Value::as_str).unwrap_or("")))
+                .unwrap_or_else(|| format!("HTTP {code} (not the OCR service)"));
+            return Err(UiError { code: "ocr_failed", detail: Some(format!("{code}: {}", reason.trim())) });
+        }
         Err(ureq::Error::Transport(_)) => return Err(ui("ocr_offline")),
     };
     let text = response.into_string().map_err(|_| ui("ocr_failed"))?;
-    let value: Value = serde_json::from_str(&text).map_err(|_| ui("ocr_failed"))?;
+    let value: Value = serde_json::from_str(&text)
+        .map_err(|_| UiError { code: "ocr_failed", detail: Some("200: the address answered with a web page, not the OCR service".into()) })?;
     let pages: Vec<Vec<String>> = value.get("pages").and_then(Value::as_array).ok_or(ui("ocr_failed"))?
         .iter()
         .map(|p| p.as_array().map(|ps| ps.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default())
