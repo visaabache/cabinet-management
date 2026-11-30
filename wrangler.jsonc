@@ -9,6 +9,8 @@
   "main": "site/worker.js",
   "assets": {
     "binding": "ASSETS",
+    // The app's requests go to the worker first; everything else is a static file.
+    "run_worker_first": ["/api/*"],
     "directory": "./site/dist",
     "not_found_handling": "404-page",
     "html_handling": "auto-trailing-slash"
