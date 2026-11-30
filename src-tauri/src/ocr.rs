@@ -1,5 +1,5 @@
 //! Text from a photo or a PDF (OCR), handwriting included, through the vendor's
-//! server and Google Cloud Vision. This is the one feature that sends content out of
+//! server and Google (Gemini or Cloud Vision). This is the one feature that sends content out of
 //! the computer, so the app asks for consent before each file and records the
 //! sending in the activity log (file name and pages, never the content).
 
@@ -96,7 +96,8 @@ pub async fn ocr_scan(state: State<'_, AppState>, name: String, mime: String, da
         .iter()
         .map(|p| p.as_array().map(|ps| ps.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default())
         .collect();
-    let detail = serde_json::json!({ "file": name, "pages": pages.len(), "service": "google-vision" });
+    let service = value.get("provider").and_then(Value::as_str).unwrap_or("google-vision").to_string();
+    let detail = serde_json::json!({ "file": name, "pages": pages.len(), "service": service });
     with_session(&state, |s| s.audit("ocr.sent", Some(&detail)).map(|_| ()))?;
     Ok(pages)
 }

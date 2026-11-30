@@ -5,7 +5,8 @@
   "name": "mizan-site",
   "compatibility_date": "2026-11-01",
   // Pages are static files; /api/ocr (text from photos for the app) runs in worker.js.
-  // Its Google key is the secret GOOGLE_VISION_KEY (Settings > Variables and Secrets).
+  // Its Google key is a secret (Settings > Variables and Secrets): GEMINI_API_KEY
+  // (Google AI Studio, free tier) or GOOGLE_VISION_KEY (Cloud Vision).
   "main": "worker.js",
   "assets": {
     "binding": "ASSETS",

@@ -1,5 +1,7 @@
 // Mizan website (static pages) and one service: reading text from a photo or a PDF
-// (OCR) for the desktop app, through Google Cloud Vision.
+// (OCR) for the desktop app, through Google Gemini (secret GEMINI_API_KEY, free tier
+// from Google AI Studio, no card) or Google Cloud Vision (secret GOOGLE_VISION_KEY).
+// Gemini is used when its key is set.
 //
 // Only Mizan installations with a valid licence may use it: each request carries the
 // licence, whose Ed25519 signature is checked against the vendor's public key. The
@@ -84,15 +86,54 @@ async function vision(env, path, body) {
   return data;
 }
 
+const PAGE_MARK = "<<<PAGE>>>";
+const GEMINI_PROMPT = `Transcribe all the text in this document exactly as written, handwriting included. \
+The text is mostly Arabic or French (Moroccan legal documents). Keep the original language and spelling; \
+do not translate, summarise, correct or add anything. Write one paragraph per line group and separate \
+paragraphs with one empty line. Between pages write a line containing only ${PAGE_MARK}. \
+If a word is unreadable write […]. Output only the transcription.`;
+
+/** Pages of paragraphs from Gemini's transcription. */
+export function splitTranscript(text) {
+  return text.replace(/^```[a-z]*\n?|```$/g, "").split(PAGE_MARK)
+    .map((page) => page.split(/\n\s*\n/).map((p) => p.replace(/\s*\n\s*/g, " ").trim()).filter(Boolean));
+}
+
+async function gemini(env, mime, data) {
+  const model = env.GEMINI_MODEL || "gemini-flash-latest";
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [{ inline_data: { mime_type: mime, data } }, { text: GEMINI_PROMPT }] }],
+      generationConfig: { temperature: 0 },
+    }),
+  });
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok || out.error) throw new VisionError(r.status, out.error?.message ?? `HTTP ${r.status}`);
+  const text = (out.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
+  if (!text.trim()) throw new VisionError(200, out.candidates?.[0]?.finishReason ?? "empty answer");
+  return splitTranscript(text);
+}
+
 async function ocr(request, env) {
-  if (request.method !== "POST") return json(405, { error: "method", configured: !!env.GOOGLE_VISION_KEY });
-  if (!env.GOOGLE_VISION_KEY) return json(503, { error: "not_configured" });
+  const provider = env.GEMINI_API_KEY ? "gemini" : env.GOOGLE_VISION_KEY ? "vision" : null;
+  if (request.method !== "POST") return json(405, { error: "method", configured: !!provider, provider });
+  if (!provider) return json(503, { error: "not_configured" });
   const lic = await verifyLicense(request.headers.get("x-mizan-license"), env.LICENSE_PUBLIC_KEY || VENDOR_PUBLIC_KEY);
   if (!lic) return json(403, { error: "license" });
   let input;
   try { input = await request.json(); } catch { return json(400, { error: "bad_request" }); }
   const { mime, data } = input ?? {};
   if (typeof data !== "string" || !data || data.length > MAX_BASE64) return json(413, { error: "too_large" });
+  if (provider === "gemini") {
+    if (!/^(image\/(jpeg|png|webp|gif|bmp|tiff)|application\/pdf)$/.test(mime)) return json(415, { error: "type" });
+    try {
+      return json(200, { pages: await gemini(env, mime, data), provider });
+    } catch (e) {
+      return json(502, { error: "gemini", status: e.status ?? 0, message: String(e.message ?? e).slice(0, 300) });
+    }
+  }
   const hints = { languageHints: ["ar", "fr"] };
   const features = [{ type: "DOCUMENT_TEXT_DETECTION" }];
   try {
