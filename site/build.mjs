@@ -1,6 +1,6 @@
-// Builds the Mizan website into dist/: one page per language (Arabic at /, French at
-// /fr/), with search-engine tags, structured data, sitemap and robots. No dependencies:
-// `node build.mjs`. Settings (domain, download link, contact) in site.config.json.
+// Builds the Mizan website into dist/: Arabic at /, French at /fr/, with search-engine
+// tags, structured data, sitemap and robots. No dependencies: `node build.mjs`.
+// Settings (domain, download link, contact) in site.config.json.
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,32 +14,46 @@ const abs = (path) => `${origin}${path}`;
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const wa = cfg.whatsapp ? `https://wa.me/${cfg.whatsapp.replace(/\D/g, "")}` : "";
 const contactHref = wa || (cfg.email ? `mailto:${cfg.email}` : "");
+const I = "⁨", P = "⁩"; // keep Latin words in Arabic text (and the reverse) in their own direction
+
+const icon = {
+  download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16"/></svg>',
+  whatsapp: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2c0 1.3.9 2.6 1.1 2.8.1.2 1.9 2.9 4.6 4 1.7.7 2.4.8 3.2.6.5-.1 1.5-.6 1.8-1.2.2-.6.2-1.1.1-1.2l-.5-.3z"/></svg>',
+  share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v14"/></svg>',
+  shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg>',
+  wifi: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l20 20M8.5 16.4a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 5.2-2.7M19 12.9a10 10 0 0 0-2.4-1.6M12 20h.01"/></svg>',
+  calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+};
 
 const t = {
   ar: {
-    path: "/", dir: "rtl", other: { lang: "fr", label: "Français", path: "/fr/" },
+    path: "/", dir: "rtl", other: { lang: "fr", label: "Français", path: "/fr/" }, name: "ميزان",
     title: "ميزان — برنامج تدبير مكتب المحاماة بالمغرب، يعمل بدون إنترنت",
     description: "ميزان برنامج لتدبير مكاتب المحاماة بالمغرب: الموكلون والملفات، الجلسات والآجال، تعارض المصالح، الوثائق والنسخ الاحتياطية. بالعربية والفرنسية، مشفر، ويعمل على حاسوبكم بدون إنترنت. جربوه 30 يوماً مجاناً.",
-    nav: [["#features", "المزايا"], ["#office", "مكتب أو محامٍ وحده"], ["#security", "الأمان"], ["#faq", "أسئلة"]],
-    download: "تحميل ميزان", downloadNote: "Windows · تجربة 30 يوماً", contact: "طلب عرض سعر",
+    nav: [["#how", "كيف يعمل"], ["#features", "المزايا"], ["#compare", "لماذا ميزان"], ["#security", "الأمان"], ["#faq", "أسئلة"]],
+    download: "تحميل ميزان مجاناً", downloadShort: "تحميل", note: "30 يوماً مجاناً · بدون بطاقة بنكية · Windows 10 و 11",
+    noteOther: "ميزان برنامج لحواسيب Windows. أرسلوا الرابط إلى حاسوبكم لتثبيته.", share: "إرسال الرابط إلى حاسوبي", shared: "تم نسخ الرابط",
+    contact: "تحدثوا معنا على واتساب", contactMail: "راسلونا",
     eyebrow: "برنامج تدبير مكاتب المحاماة بالمغرب",
-    h1: "مكتبكم كاملاً،|على حاسوبكم.",
+    h1: "مكتبكم كاملاً،|<em>على حاسوبكم.</em>",
     lede: "الموكلون والملفات، الجلسات والآجال، تعارض المصالح والوثائق، في برنامج واحد بالعربية والفرنسية. يعمل بدون إنترنت، ومعطياتكم مشفرة لا تغادر مكتبكم.",
-    facts: ["Windows 10 و 11", "بالعربية والفرنسية", "بدون إنترنت", "بدون اشتراك سحابي"],
+    reassure: [["wifi", "يعمل بدون إنترنت"], ["shield", "مشفر بمعيار AES-256"], ["calendar", "التقويمان الميلادي والهجري"]],
     heroAlt: "الصفحة الرئيسية لبرنامج ميزان: جدول الجلسات والآجال، ومهام المكتب",
-    heroCaption: "الصفحة الرئيسية: التاريخ الميلادي والهجري، الجلسات والآجال القادمة، والآجال الفائتة في الأعلى.",
-    principles: [
-      ["١", "بدون إنترنت", "يعمل البرنامج على حاسوبكم. لا ينقطع العمل إن انقطع الاتصال، ولا تنتظرون أي موقع."],
-      ["٢", "مشفر من الأساس", "قاعدة المعطيات والوثائق مشفرة على القرص. لا تُفتح إلا بكلمة مروركم."],
-      ["٣", "لكم وحدكم", "لا سحابة ولا خادم خارجي. ملفات موكليكم تبقى في مكتبكم، كما يفرض السر المهني."],
+    logoAlt: "شعار ميزان: ميزان العدالة بالذهبي",
+    proof: [["30", "يوماً للتجربة، كاملة ومجانية"], ["0", "خادم خارجي: كل شيء في مكتبكم"], ["256", "بت: مفتاح تشفير معطياتكم"], ["2", "لغتان: العربية والفرنسية"]],
+    howKicker: "كيف يعمل", howTitle: "جاهز للعمل في عشر دقائق", howLede: "لا تركيب معقد، ولا خادم يحتاج إلى تقني.",
+    steps: [
+      ["حمّلوا وثبّتوا", "ملف تثبيت واحد لـ Windows. يعمل البرنامج مباشرة بعد التثبيت، بدون حساب ولا تسجيل."],
+      ["أعدّوا مكتبكم", "اسم المكتب وكلمة المرور ومفتاح الاسترجاع، ثم مجلد النسخ الاحتياطية على قرص خارجي أو OneDrive."],
+      ["أضيفوا ملفاتكم", "موكلوكم، ملفاتكم، الجلسات والآجال. ولمكتب من عدة محامين: اربطوا الحواسيب برمز واحد لكل حاسوب."],
     ],
-    featuresTitle: "كل ما يحتاجه المكتب يومياً",
-    featuresLede: "صُمم ميزان لعمل المحامي بالمغرب: المحاكم، الأجال المسطرية، وموكلون تُكتب أسماؤهم بالعربية والفرنسية.",
+    featuresKicker: "المزايا", featuresTitle: "كل ما يحتاجه المكتب يومياً",
+    featuresLede: "صُمم ميزان لعمل المحامي بالمغرب: المحاكم، الآجال المسطرية، وموكلون تُكتب أسماؤهم بالعربية والفرنسية.",
     features: [
       { tag: "الملفات والموكلون", h: "كل ملف في صفحة واحدة", p: "معلومات الملف، الأطراف والخصوم، الجلسات، الآجال، الوثائق، المهام والوقت المصروف، وسجل كل تعديل.", li: ["بحث يتجاهل اختلاف الكتابة: أحمد وأَحمد، فاطمة وفاطمه", "رقم الملف بالمحكمة والمحكمة والمحامي المكلف", "سجل يبين من عدّل ماذا ومتى ومن أي حاسوب"], img: "matter", alt: "صفحة ملف في برنامج ميزان" },
       { tag: "الجلسات والآجال", h: "لا يفوتكم أجل", p: "تُحسب الآجال من القواعد التي يصادق عليها محامو المكتب، مع تخطي أيام السبت والأحد والعطل، وتمديد الأجل إلى أول يوم عمل.", li: ["جدول أعمال لسبعة أيام أو شهر أو ثلاثة أشهر", "الآجال الفائتة تظهر أولاً باللون الأحمر", "كل قاعدة تُسجل بسندها القانوني واسم المحامي الذي صادق عليها"], img: "calendar", alt: "جدول الجلسات والآجال في ميزان" },
-      { tag: "تعارض المصالح", h: "قبل قبول أي ملف", p: "يقارن ميزان كل طرف بكل الأشخاص المسجلين: نفس رقم البطاقة، أو اسم متشابه بالعربية أو بالحروف اللاتينية. «محمد العلمي» يجد «\u2068Mohamed El Alami\u2069».", li: ["تنبيه أحمر إن كان الموكل المحتمل خصماً في ملف آخر", "يُحفظ كل فحص بنتائجه وقرار المحامي ولا يمكن حذفه", "قبول ملف رغم التعارض يتطلب تعليلاً مكتوباً"], img: "conflicts", alt: "فحص تعارض المصالح في ميزان" },
-      { tag: "الوثائق", h: "أحكام ومقالات ووسائل إثبات", p: "أرفقوا ملفات \u2068PDF\u2069 و\u2068Word\u2069 والصور بكل ملف. تُحفظ مشفرة، وتُفتح بنقرة في برنامجها المعتاد، وكل تعديل يصبح نسخة جديدة دون فقدان القديمة.", li: ["حتى 50 ميغابايت للملف الواحد", "النسخ السابقة متاحة دائماً", "تصل الوثيقة إلى كل حواسيب المكتب تلقائياً"], img: "documents", alt: "صفحة الوثائق في ميزان" },
+      { tag: "تعارض المصالح", h: "قبل قبول أي ملف", p: `يقارن ميزان كل طرف بكل الأشخاص المسجلين: نفس رقم البطاقة، أو اسم متشابه بالعربية أو بالحروف اللاتينية. «محمد العلمي» يجد «${I}Mohamed El Alami${P}».`, li: ["تنبيه أحمر إن كان الموكل المحتمل خصماً في ملف آخر", "يُحفظ كل فحص بنتائجه وقرار المحامي ولا يمكن حذفه", "قبول ملف رغم التعارض يتطلب تعليلاً مكتوباً"], img: "conflicts", alt: "فحص تعارض المصالح في ميزان" },
+      { tag: "الوثائق", h: "أحكام ومقالات ووسائل إثبات", p: `أرفقوا ملفات ${I}PDF${P} و${I}Word${P} والصور بكل ملف. تُحفظ مشفرة، وتُفتح بنقرة في برنامجها المعتاد، وكل تعديل يصبح نسخة جديدة دون فقدان القديمة.`, li: ["حتى 50 ميغابايت للملف الواحد", "النسخ السابقة متاحة دائماً", "تصل الوثيقة إلى كل حواسيب المكتب تلقائياً"], img: "documents", alt: "صفحة الوثائق في ميزان" },
     ],
     more: [
       ["نسخ احتياطية تلقائية", "نسخة مشفرة كل يوم على قرص خارجي أو مجلد OneDrive، مع استرجاع كامل على حاسوب جديد."],
@@ -49,56 +63,71 @@ const t = {
       ["مفتاح استرجاع", "إن نُسيت كلمة المرور، يفتح مفتاح الاسترجاع المكتب من جديد."],
       ["تحديثات بدون فقدان", "كل نسخة جديدة تُثبَّت فوق القديمة وتحتفظ بكل المعطيات."],
     ],
-    officeTitle: "لمحامٍ وحده، أو لمكتب كامل",
-    officeLede: "نفس البرنامج في الحالتين. يمكن البدء وحيداً ثم إضافة الزملاء لاحقاً.",
+    compareKicker: "لماذا ميزان", compareTitle: "مقارنة صريحة",
+    compareLede: "ما تقدمه عادةً البرامج السحابية وجداول Excel والدفاتر، مقارنة بميزان.",
+    compareHead: ["", "ميزان", "برامج سحابية", "Excel والدفاتر"],
+    compare: [
+      ["يعمل بدون إنترنت", "y", "n", "y"],
+      ["المعطيات تبقى داخل المكتب", "y", "n", "y"],
+      ["تشفير الملفات والوثائق", "y", "p", "n"],
+      ["تعارض المصالح بالعربية والحروف اللاتينية", "y", "p", "n"],
+      ["حساب الآجال مع العطل", "y", "p", "n"],
+      ["عدة محامين على نفس الملفات", "y", "y", "n"],
+      ["سجل يبين من عدّل ماذا", "y", "p", "n"],
+    ],
+    compareNote: "~ : حسب البرنامج. مقارنة عامة بين أنواع الحلول، لا تخص منتجاً بعينه.",
+    officeKicker: "مكتب أو محامٍ وحده", officeTitle: "لمحامٍ وحده، أو لمكتب كامل", officeLede: "نفس البرنامج في الحالتين. يمكن البدء وحيداً ثم إضافة الزملاء لاحقاً.",
     solo: { h: "محامٍ وحده", who: "حاسوب واحد", li: ["ثبّتوا ميزان واختاروا كلمة مرور", "احفظوا مفتاح الاسترجاع في مكان آمن", "حددوا مجلد النسخ الاحتياطية، وابدؤوا العمل"] },
     firm: { h: "مكتب من عدة محامين", who: "حاسوب لكل محامٍ، وحاسوب المكتب خادماً", li: ["يصبح أحد حواسيب المكتب «خادم المكتب» بنقرة", "يُربط كل حاسوب برمز يُستعمل مرة واحدة", "يعمل كل محامٍ حتى بدون اتصال، وتتم المزامنة كل دقيقة", "إن عدّل اثنان نفس المعلومة، يختار المحامي القيمة الصحيحة، ولا يُمحى شيء"] },
-    securityTitle: "السر المهني ليس خياراً",
-    securityLede: "صُمم ميزان ليبقى ما في ملفاتكم بينكم وبين موكليكم.",
+    securityKicker: "الأمان", securityTitle: "السر المهني ليس خياراً", securityLede: "صُمم ميزان ليبقى ما في ملفاتكم بينكم وبين موكليكم.",
     motto: "العدل أساس الملك",
     security: [
-      ["تشفير كامل", "قاعدة المعطيات مشفرة بـ SQLCipher بمفتاح AES-256، والوثائق مشفرة كل واحدة على حدة."],
-      ["كلمة مرور ومفتاح استرجاع", "تُحمى كلمة المرور بخوارزمية Argon2id. ومفتاح الاسترجاع يُعرض مرة واحدة عند الإعداد."],
+      ["تشفير كامل", `قاعدة المعطيات مشفرة بـ ${I}SQLCipher${P} بمفتاح ${I}AES-256${P}، والوثائق مشفرة كل واحدة على حدة.`],
+      ["كلمة مرور ومفتاح استرجاع", `تُحمى كلمة المرور بخوارزمية ${I}Argon2id${P}. ومفتاح الاسترجاع يُعرض مرة واحدة عند الإعداد.`],
       ["شبكة المكتب محمية", "كل رسالة بين حواسيب المكتب مشفرة وموقعة، والحاسوب الضائع يمكن إيقافه فوراً."],
       ["سجل لا يُزوَّر", "سجل العمليات مسلسل بالتشفير: أي تعديل أو حذف فيه يُكتشف."],
     ],
-    faqTitle: "أسئلة متكررة",
+    faqKicker: "أسئلة", faqTitle: "أسئلة متكررة",
     faq: [
-      ["هل يحتاج ميزان إلى الإنترنت؟", "لا. يعمل البرنامج كاملاً على حاسوبكم بدون اتصال. الإنترنت غير ضروري حتى لمزامنة حواسيب المكتب، التي تتم عبر الشبكة الداخلية للمكتب."],
+      ["هل يحتاج ميزان إلى الإنترنت؟", "لا. يعمل البرنامج كاملاً على حاسوبكم بدون اتصال. حتى مزامنة حواسيب المكتب تتم عبر الشبكة الداخلية للمكتب، لا عبر الإنترنت."],
       ["أين تُحفظ معطيات موكليّ؟", "على حاسوبكم فقط، مشفرة. لا نرسل أي معطى إلى أي خادم خارجي، ولا نستطيع نحن أنفسنا الاطلاع عليها."],
       ["ماذا يحدث بعد الثلاثين يوماً؟", "تتواصلون معنا للحصول على مفتاح اشتراك سنوي. إن لم تفعلوا، يصبح البرنامج للقراءة فقط: تبقى كل الملفات متاحة للاطلاع، ولا يُفقد أي شيء."],
       ["هل يعمل على عدة حواسيب في نفس المكتب؟", "نعم. يصبح أحد الحواسيب خادم المكتب، وتُربط به الحواسيب الأخرى برمز. يحدد الاشتراك عدد الحواسيب."],
       ["ماذا لو تعطل الحاسوب؟", "يحفظ ميزان نسخة احتياطية مشفرة كل يوم في المجلد الذي تختارونه. على حاسوب جديد، ثبّتوا ميزان واختاروا «استرجاع من نسخة احتياطية»."],
+      ["لماذا يظهر تحذير من Windows عند التثبيت؟", "لأن البرنامج جديد ولم يُوقَّع رقمياً بعد. اضغطوا «مزيد من المعلومات» ثم «تشغيل على أي حال». الملف منشور مع بصمته الرقمية للتحقق منه."],
       ["هل يعمل على Mac؟", "حالياً على Windows 10 و 11 فقط."],
     ],
     finalTitle: "جربوا ميزان ثلاثين يوماً، مجاناً.",
     finalLede: "بدون بطاقة بنكية وبدون تسجيل. حمّلوا البرنامج، ثبّتوه، وأدخلوا ملفاتكم الأولى في دقائق.",
-    footer: "ميزان — تدبير مكاتب المحاماة.",
-    privacy: "معطياتكم لا تغادر حاسوبكم.",
+    footer: "ميزان — تدبير مكاتب المحاماة بالمغرب.", privacy: "معطياتكم لا تغادر حاسوبكم.", skip: "إلى المحتوى",
   },
   fr: {
-    path: "/fr/", dir: "ltr", other: { lang: "ar", label: "العربية", path: "/" },
+    path: "/fr/", dir: "ltr", other: { lang: "ar", label: "العربية", path: "/" }, name: "Mizan",
     title: "Mizan — Logiciel de gestion de cabinet d'avocats au Maroc, hors ligne",
     description: "Mizan, le logiciel de gestion de cabinet d'avocats au Maroc : clients et dossiers, audiences et délais, conflits d'intérêts, documents et sauvegardes. En arabe et en français, chiffré, il fonctionne sur votre ordinateur sans Internet. Essai gratuit de 30 jours.",
-    nav: [["#features", "Fonctions"], ["#office", "Seul ou en cabinet"], ["#security", "Sécurité"], ["#faq", "Questions"]],
-    download: "Télécharger Mizan", downloadNote: "Windows · essai 30 jours", contact: "Demander un devis",
+    nav: [["#how", "Comment ça marche"], ["#features", "Fonctions"], ["#compare", "Pourquoi Mizan"], ["#security", "Sécurité"], ["#faq", "Questions"]],
+    download: "Télécharger Mizan gratuitement", downloadShort: "Télécharger", note: "30 jours gratuits · sans carte bancaire · Windows 10 et 11",
+    noteOther: "Mizan est un logiciel pour ordinateurs Windows. Envoyez-vous le lien pour l'installer sur votre poste.", share: "M'envoyer le lien", shared: "Lien copié",
+    contact: "Parlons-en sur WhatsApp", contactMail: "Nous écrire",
     eyebrow: "Logiciel de gestion de cabinet d'avocats au Maroc",
-    h1: "Tout votre cabinet,|sur votre ordinateur.",
+    h1: "Tout votre cabinet,|<em>sur votre ordinateur.</em>",
     lede: "Clients et dossiers, audiences et délais, conflits d'intérêts et documents, dans un seul logiciel, en arabe et en français. Il fonctionne sans Internet et vos données, chiffrées, ne quittent jamais le cabinet.",
-    facts: ["Windows 10 et 11", "Arabe et français", "Sans Internet", "Sans abonnement cloud"],
+    reassure: [["wifi", "Fonctionne sans Internet"], ["shield", "Chiffrement AES-256"], ["calendar", "Calendriers grégorien et hégirien"]],
     heroAlt: "Accueil de Mizan : agenda des audiences et délais, tâches du cabinet",
-    heroCaption: "L'accueil : date grégorienne et hégirienne, audiences et délais à venir, délais dépassés en tête.",
-    principles: [
-      ["1", "Sans Internet", "Le logiciel tourne sur votre ordinateur. Une coupure de connexion n'arrête pas le travail, aucun site à attendre."],
-      ["2", "Chiffré d'origine", "La base de données et les documents sont chiffrés sur le disque. Seul votre mot de passe les ouvre."],
-      ["3", "À vous seuls", "Ni cloud, ni serveur externe. Les dossiers de vos clients restent au cabinet, comme l'exige le secret professionnel."],
+    logoAlt: "Logo de Mizan : une balance de la justice dorée",
+    proof: [["30", "jours d'essai, complets et gratuits"], ["0", "serveur externe : tout reste au cabinet"], ["256", "bits : la clé qui chiffre vos données"], ["2", "langues : arabe et français"]],
+    howKicker: "Comment ça marche", howTitle: "Opérationnel en dix minutes", howLede: "Pas d'installation compliquée, pas de serveur qui demande un technicien.",
+    steps: [
+      ["Téléchargez et installez", "Un seul installateur Windows. Le logiciel fonctionne dès l'installation, sans compte ni inscription."],
+      ["Configurez votre cabinet", "Nom du cabinet, mot de passe et clé de récupération, puis le dossier des sauvegardes sur un disque externe ou OneDrive."],
+      ["Ajoutez vos dossiers", "Vos clients, vos dossiers, audiences et délais. En cabinet : reliez chaque poste par un simple code."],
     ],
-    featuresTitle: "Tout ce dont le cabinet a besoin au quotidien",
+    featuresKicker: "Fonctions", featuresTitle: "Tout ce dont le cabinet a besoin au quotidien",
     featuresLede: "Mizan est pensé pour l'avocat au Maroc : les juridictions, les délais de procédure, et des clients dont les noms s'écrivent en arabe comme en français.",
     features: [
-      { tag: "Dossiers et clients", h: "Chaque dossier sur une seule page", p: "Informations du dossier, parties et adversaires, audiences, délais, documents, tâches, temps passé, et l'historique de chaque modification.", li: ["Recherche insensible aux variantes : \u2068أحمد\u2069 et \u2068أَحمد\u2069, Société et SOCIETE", "N° de dossier au tribunal, juridiction, avocat responsable", "Journal : qui a modifié quoi, quand, depuis quel ordinateur"], img: "matter", alt: "Page d'un dossier dans Mizan" },
+      { tag: "Dossiers et clients", h: "Chaque dossier sur une seule page", p: "Informations du dossier, parties et adversaires, audiences, délais, documents, tâches, temps passé, et l'historique de chaque modification.", li: [`Recherche insensible aux variantes : ${I}أحمد${P} et ${I}أَحمد${P}, Société et SOCIETE`, "N° de dossier au tribunal, juridiction, avocat responsable", "Journal : qui a modifié quoi, quand, depuis quel ordinateur"], img: "matter", alt: "Page d'un dossier dans Mizan" },
       { tag: "Audiences et délais", h: "Aucun délai ne vous échappe", p: "Les délais sont calculés avec les règles approuvées par les avocats du cabinet, hors samedis, dimanches et jours fériés, avec prorogation au premier jour ouvrable.", li: ["Agenda sur 7 jours, un mois ou trois mois", "Les délais dépassés en tête, en rouge", "Chaque règle porte son fondement juridique et l'avocat qui l'a approuvée"], img: "calendar", alt: "Agenda des audiences et délais dans Mizan" },
-      { tag: "Conflits d'intérêts", h: "Avant d'accepter un dossier", p: "Mizan compare chaque partie à toutes les personnes enregistrées : même n° de CIN, ou nom ressemblant en arabe ou en lettres latines. « Mohamed El Alami » retrouve « \u2068محمد العلمي\u2069 ».", li: ["Alerte rouge si le futur client est adversaire dans un autre dossier", "Chaque vérification est conservée avec la décision de l'avocat, sans suppression possible", "Accepter malgré un conflit exige un motif écrit"], img: "conflicts", alt: "Vérification des conflits d'intérêts dans Mizan" },
+      { tag: "Conflits d'intérêts", h: "Avant d'accepter un dossier", p: `Mizan compare chaque partie à toutes les personnes enregistrées : même n° de CIN, ou nom ressemblant en arabe ou en lettres latines. « Mohamed El Alami » retrouve « ${I}محمد العلمي${P} ».`, li: ["Alerte rouge si le futur client est adversaire dans un autre dossier", "Chaque vérification est conservée avec la décision de l'avocat, sans suppression possible", "Accepter malgré un conflit exige un motif écrit"], img: "conflicts", alt: "Vérification des conflits d'intérêts dans Mizan" },
       { tag: "Documents", h: "Jugements, requêtes, pièces", p: "Joignez PDF, Word et photos à chaque dossier. Ils sont conservés chiffrés, s'ouvrent d'un clic dans leur logiciel habituel, et chaque modification devient une nouvelle version sans perdre l'ancienne.", li: ["Jusqu'à 50 Mo par fichier", "Les versions précédentes restent accessibles", "Le document arrive automatiquement sur tous les postes du cabinet"], img: "documents", alt: "Documents dans Mizan" },
     ],
     more: [
@@ -109,12 +138,23 @@ const t = {
       ["Clé de récupération", "Mot de passe oublié ? La clé de récupération rouvre le cabinet."],
       ["Mises à jour sans perte", "Chaque nouvelle version s'installe par-dessus l'ancienne en gardant toutes les données."],
     ],
-    officeTitle: "Pour un avocat seul, ou pour tout un cabinet",
-    officeLede: "Le même logiciel dans les deux cas. Commencez seul, ajoutez vos confrères plus tard.",
+    compareKicker: "Pourquoi Mizan", compareTitle: "Une comparaison franche",
+    compareLede: "Ce qu'offrent en général les logiciels en ligne, Excel et les registres papier, face à Mizan.",
+    compareHead: ["", "Mizan", "Logiciels en ligne", "Excel et papier"],
+    compare: [
+      ["Fonctionne sans Internet", "y", "n", "y"],
+      ["Les données restent au cabinet", "y", "n", "y"],
+      ["Dossiers et documents chiffrés", "y", "p", "n"],
+      ["Conflits d'intérêts en arabe et en lettres latines", "y", "p", "n"],
+      ["Calcul des délais avec jours fériés", "y", "p", "n"],
+      ["Plusieurs avocats sur les mêmes dossiers", "y", "y", "n"],
+      ["Journal de qui a modifié quoi", "y", "p", "n"],
+    ],
+    compareNote: "~ : selon le logiciel. Comparaison générale entre types de solutions, qui ne vise aucun produit en particulier.",
+    officeKicker: "Seul ou en cabinet", officeTitle: "Pour un avocat seul, ou pour tout un cabinet", officeLede: "Le même logiciel dans les deux cas. Commencez seul, ajoutez vos confrères plus tard.",
     solo: { h: "Avocat seul", who: "Un ordinateur", li: ["Installez Mizan et choisissez un mot de passe", "Gardez la clé de récupération en lieu sûr", "Choisissez le dossier des sauvegardes, et c'est parti"] },
     firm: { h: "Cabinet de plusieurs avocats", who: "Un poste par avocat, l'ordinateur du cabinet comme serveur", li: ["Un ordinateur du cabinet devient « serveur du cabinet » en un clic", "Chaque poste est relié par un code à usage unique", "Chacun travaille même hors ligne ; synchronisation toutes les minutes", "Si deux personnes modifient la même information, l'avocat choisit la bonne valeur : rien n'est écrasé"] },
-    securityTitle: "Le secret professionnel n'est pas une option",
-    securityLede: "Mizan est conçu pour que le contenu de vos dossiers reste entre vous et vos clients.",
+    securityKicker: "Sécurité", securityTitle: "Le secret professionnel n'est pas une option", securityLede: "Mizan est conçu pour que le contenu de vos dossiers reste entre vous et vos clients.",
     motto: "العدل أساس الملك",
     security: [
       ["Chiffrement complet", "Base de données chiffrée par SQLCipher (clé AES-256), documents chiffrés un par un."],
@@ -122,37 +162,35 @@ const t = {
       ["Réseau du cabinet protégé", "Chaque message entre les postes est chiffré et signé ; un ordinateur perdu se bloque immédiatement."],
       ["Journal infalsifiable", "Le journal d'audit est chaîné cryptographiquement : toute modification ou suppression se détecte."],
     ],
-    faqTitle: "Questions fréquentes",
+    faqKicker: "Questions", faqTitle: "Questions fréquentes",
     faq: [
       ["Mizan a-t-il besoin d'Internet ?", "Non. Le logiciel fonctionne entièrement sur votre ordinateur, sans connexion. Même la synchronisation entre les postes du cabinet passe par le réseau local, pas par Internet."],
       ["Où sont conservées les données de mes clients ?", "Uniquement sur votre ordinateur, chiffrées. Aucune donnée n'est envoyée à un serveur externe ; nous-mêmes ne pouvons pas y accéder."],
       ["Que se passe-t-il après les 30 jours ?", "Contactez-nous pour une clé d'abonnement annuel. Sans clé, le logiciel passe en lecture seule : tous vos dossiers restent consultables, rien n'est perdu."],
       ["Fonctionne-t-il sur plusieurs postes du même cabinet ?", "Oui. Un ordinateur devient le serveur du cabinet et les autres s'y relient par un code. L'abonnement fixe le nombre de postes."],
       ["Et si l'ordinateur tombe en panne ?", "Mizan enregistre chaque jour une sauvegarde chiffrée dans le dossier de votre choix. Sur un nouvel ordinateur, installez Mizan et choisissez « Restaurer une sauvegarde »."],
+      ["Pourquoi Windows affiche-t-il un avertissement à l'installation ?", "Parce que le logiciel est récent et pas encore signé numériquement. Cliquez sur « Informations complémentaires » puis « Exécuter quand même ». Le fichier est publié avec son empreinte pour le vérifier."],
       ["Fonctionne-t-il sur Mac ?", "Pour l'instant sous Windows 10 et 11 uniquement."],
     ],
     finalTitle: "Essayez Mizan trente jours, gratuitement.",
     finalLede: "Sans carte bancaire ni inscription. Téléchargez, installez, et saisissez vos premiers dossiers en quelques minutes.",
-    footer: "Mizan — gestion de cabinet d'avocats.",
-    privacy: "Vos données ne quittent pas votre ordinateur.",
+    footer: "Mizan — gestion de cabinet d'avocats au Maroc.", privacy: "Vos données ne quittent pas votre ordinateur.", skip: "Aller au contenu",
   },
 };
 
+function shot(lang, name, alt, priority = false) {
+  const base = `/img/${lang}-${name}`;
+  return `<img src="${base}.jpg" srcset="${base}-sm.jpg 1360w, ${base}.jpg 2720w" sizes="(max-width: 980px) 100vw, 1180px" alt="${esc(alt)}" width="2720" height="1700" ${priority ? 'fetchpriority="high"' : 'loading="lazy" decoding="async"'}>`;
+}
+
 function page(lang) {
   const L = t[lang];
-  const img = (name) => `/img/${lang}-${name}.jpg`;
-  const download = `<a class="btn btn-ink" href="${esc(cfg.download_url)}" rel="nofollow">${esc(L.download)} <small>${esc(L.downloadNote)}</small></a>`;
-  const contact = contactHref ? `<a class="btn btn-line" href="${esc(contactHref)}"${wa ? ' target="_blank" rel="noopener"' : ""}>${esc(L.contact)}</a>` : "";
-  const features = L.features.map((f) => `
-      <article class="feature">
-        <div class="feature-text">
-          <span class="tag">${esc(f.tag)}</span>
-          <h3>${esc(f.h)}</h3>
-          <p>${esc(f.p)}</p>
-          <ul>${f.li.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
-        </div>
-        <figure class="shot"><img src="${img(f.img)}" alt="${esc(f.alt)}" width="2720" height="1700" loading="lazy" decoding="async"></figure>
-      </article>`).join("");
+  const alt = L.other;
+  const dl = (cls = "btn-gold") => `<a class="btn ${cls} dl" href="${esc(cfg.download_url)}" rel="nofollow">${icon.download}${esc(L.download)}</a>`;
+  const share = (cls = "btn-ghost") => `<button type="button" class="btn ${cls} share" data-share>${icon.share}<span data-share-label>${esc(L.share)}</span></button>`;
+  const contact = (cls = "btn-ghost") => contactHref
+    ? `<a class="btn ${cls}" href="${esc(contactHref)}"${wa ? ' target="_blank" rel="noopener"' : ""}>${wa ? icon.whatsapp : ""}${esc(wa ? L.contact : L.contactMail)}</a>` : "";
+  const notes = `<span class="btn-note dl-note-win">${esc(L.note)}</span><span class="btn-note dl-note-other">${esc(L.noteOther)}</span>`;
   const ld = [
     {
       "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Mizan", alternateName: "ميزان",
@@ -162,14 +200,15 @@ function page(lang) {
       offers: { "@type": "Offer", price: "0", priceCurrency: "MAD", description: lang === "ar" ? "تجربة مجانية لمدة 30 يوماً" : "Essai gratuit de 30 jours" },
       areaServed: { "@type": "Country", name: "Morocco" },
     },
-    { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: L.faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
+    { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: L.faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a.replace(/[⁨⁩]/g, "") } })) },
+    { "@context": "https://schema.org", "@type": "Organization", name: "Mizan", ...(origin ? { url: abs("/"), logo: abs("/img/emblem-512.jpg") } : {}) },
   ];
-  const alt = L.other;
+  const mark = (cls, size) => `<img class="${cls}" src="/img/emblem-512.jpg" alt="" width="${size}" height="${size}" loading="lazy" decoding="async">`;
   return `<!doctype html>
 <html lang="${lang}" dir="${L.dir}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(L.title)}</title>
 <meta name="description" content="${esc(L.description)}">
 <link rel="canonical" href="${abs(L.path)}">
@@ -181,105 +220,170 @@ function page(lang) {
 <meta property="og:title" content="${esc(L.title)}">
 <meta property="og:description" content="${esc(L.description)}">
 <meta property="og:locale" content="${lang === "ar" ? "ar_MA" : "fr_MA"}">
+<meta property="og:locale:alternate" content="${lang === "ar" ? "fr_MA" : "ar_MA"}">
 ${origin ? `<meta property="og:url" content="${abs(L.path)}">\n<meta property="og:image" content="${abs(`/img/og-${lang}.jpg`)}">` : `<meta property="og:image" content="/img/og-${lang}.jpg">`}
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#111a24">
-<link rel="icon" href="/mizan-mark.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0a1424">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preload" href="/fonts/amiri-${lang === "ar" ? "arabic" : "latin"}-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css">
+<script>document.documentElement.classList.add("js");if(!/Windows/i.test(navigator.userAgent)||/Windows Phone/i.test(navigator.userAgent))document.documentElement.classList.add("not-windows");</script>
 <script type="application/ld+json">${JSON.stringify(ld)}</script>
 </head>
 <body>
-<a class="skip" href="#main">${lang === "ar" ? "إلى المحتوى" : "Aller au contenu"}</a>
+<a class="skip" href="#main">${esc(L.skip)}</a>
 <header class="top" id="top">
   <div class="wrap">
-    <a class="brand" href="${L.path}" aria-label="Mizan"><img src="/mizan-mark.svg" alt="" width="34" height="34"><b>${lang === "ar" ? "ميزان" : "Mizan"}</b></a>
+    <a class="brand" href="${L.path}" aria-label="${esc(L.name)}"><img src="/img/emblem-96.png" alt="" width="38" height="38"><b>${esc(L.name)}</b></a>
     <nav aria-label="${lang === "ar" ? "الأقسام" : "Sections"}">${L.nav.map(([h, l]) => `<a href="${h}">${esc(l)}</a>`).join("")}</nav>
     <a class="lang" href="${alt.path}" hreflang="${alt.lang}" lang="${alt.lang}">${alt.label}</a>
-    <a class="btn btn-ink" href="${esc(cfg.download_url)}" rel="nofollow">${esc(L.download)}</a>
+    <a class="btn btn-gold dl" href="${esc(cfg.download_url)}" rel="nofollow">${esc(L.downloadShort)}</a>
   </div>
 </header>
 <main id="main">
   <section class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <p class="eyebrow">${esc(L.eyebrow)}</p>
+        <h1>${L.h1.split("|").map((part) => part.replace(/^<em>(.*)<\/em>$/, (_, x) => `<em>${esc(x)}</em>`).replace(/^(?!<em>)(.*)$/, (_, x) => esc(x))).join("<br>")}</h1>
+        <p class="lede">${esc(L.lede)}</p>
+        <div class="cta">${dl()}${share()}${contact()}</div>
+        ${notes}
+        <ul class="reassure">${L.reassure.map(([i, s]) => `<li>${icon[i]}${esc(s)}</li>`).join("")}</ul>
+      </div>
+      <figure class="mark"><img src="/img/logo-lockup.webp" alt="${esc(L.logoAlt)}" width="580" height="682" fetchpriority="high"></figure>
+    </div>
+  </section>
+  <div class="wrap stage">
+    <figure class="window">${shot(lang, "dashboard", L.heroAlt, true)}</figure>
+  </div>
+
+  <section class="proof" aria-label="${lang === "ar" ? "ميزان بالأرقام" : "Mizan en chiffres"}">
+    <div class="wrap"><ul>${L.proof.map(([n, s]) => `<li class="reveal"><b>${n}</b><span>${esc(s)}</span></li>`).join("")}</ul></div>
+  </section>
+
+  <section id="how">
     <div class="wrap">
-      <p class="eyebrow">${esc(L.eyebrow)}</p>
-      <h1>${L.h1.split("|").map(esc).join("<br>")}</h1>
-      <p class="lede">${esc(L.lede)}</p>
-      <div class="cta">${download}${contact}</div>
-      <ul class="facts">${L.facts.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
-      <figure class="window">
-        <img src="${img("dashboard")}" alt="${esc(L.heroAlt)}" width="2720" height="1700" fetchpriority="high">
-        <figcaption>${esc(L.heroCaption)}</figcaption>
-      </figure>
-      <div class="principles">${L.principles.map(([n, h, p]) => `<div><span class="n">${n}</span><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join("")}</div>
+      <header class="section-head reveal"><p class="kicker">${esc(L.howKicker)}</p><h2>${esc(L.howTitle)}</h2><p>${esc(L.howLede)}</p></header>
+      <ol class="steps">${L.steps.map(([h, p]) => `<li class="reveal"><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`).join("")}</ol>
     </div>
   </section>
 
   <section id="features">
     <div class="wrap">
-      <header class="section-head"><h2>${esc(L.featuresTitle)}</h2><p>${esc(L.featuresLede)}</p></header>
-      ${features}
-      <ul class="more">${L.more.map(([b, s]) => `<li><b>${esc(b)}</b><span>${esc(s)}</span></li>`).join("")}</ul>
+      <header class="section-head reveal"><p class="kicker">${esc(L.featuresKicker)}</p><h2>${esc(L.featuresTitle)}</h2><p>${esc(L.featuresLede)}</p></header>
+      ${L.features.map((f) => `
+      <article class="feature">
+        <div class="feature-text reveal">
+          <span class="tag">${esc(f.tag)}</span>
+          <h3>${esc(f.h)}</h3>
+          <p>${esc(f.p)}</p>
+          <ul>${f.li.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+        </div>
+        <figure class="shot reveal">${shot(lang, f.img, f.alt)}</figure>
+      </article>`).join("")}
+      <ul class="more">${L.more.map(([b, s]) => `<li class="reveal"><b>${esc(b)}</b><span>${esc(s)}</span></li>`).join("")}</ul>
+    </div>
+  </section>
+
+  <section id="compare">
+    <div class="wrap">
+      <header class="section-head reveal"><p class="kicker">${esc(L.compareKicker)}</p><h2>${esc(L.compareTitle)}</h2><p>${esc(L.compareLede)}</p></header>
+      <div class="table-scroll reveal">
+        <table class="compare">
+          <thead><tr>${L.compareHead.map((h, i) => `<th scope="col"${i === 1 ? ' class="us"' : ""}>${esc(h)}</th>`).join("")}</tr></thead>
+          <tbody>${L.compare.map(([row, ...cells]) => `<tr><th scope="row">${esc(row)}</th>${cells.map((c, i) => `<td${i === 0 ? ' class="us"' : ""}><span class="${c}" aria-label="${c === "y" ? (lang === "ar" ? "نعم" : "oui") : c === "n" ? (lang === "ar" ? "لا" : "non") : (lang === "ar" ? "حسب البرنامج" : "selon le logiciel")}"></span></td>`).join("")}</tr>`).join("")}</tbody>
+        </table>
+      </div>
+      <p class="compare-note">${esc(L.compareNote)}</p>
     </div>
   </section>
 
   <section id="office">
     <div class="wrap">
-      <header class="section-head"><h2>${esc(L.officeTitle)}</h2><p>${esc(L.officeLede)}</p></header>
+      <header class="section-head reveal"><p class="kicker">${esc(L.officeKicker)}</p><h2>${esc(L.officeTitle)}</h2><p>${esc(L.officeLede)}</p></header>
       <div class="editions">
-        ${[L.solo, L.firm].map((e) => `<article><h3>${esc(e.h)}</h3><p class="who">${esc(e.who)}</p><ol>${e.li.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></article>`).join("")}
+        ${[[L.solo, ""], [L.firm, "firm"]].map(([e, c]) => `<article class="reveal ${c}"><h3>${esc(e.h)}</h3><p class="who">${esc(e.who)}</p><ol>${e.li.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></article>`).join("")}
       </div>
     </div>
   </section>
 
   <section id="security" class="vault">
     <div class="wrap grid">
-      <div>
+      <div class="reveal">
+        <p class="kicker">${esc(L.securityKicker)}</p>
         <h2>${esc(L.securityTitle)}</h2>
         <p>${esc(L.securityLede)}</p>
         <p class="motto" lang="ar" dir="rtl">${esc(L.motto)}</p>
+        ${mark("seal", 120)}
       </div>
-      <dl>${L.security.map(([dt, dd]) => `<dt>${esc(dt)}</dt><dd>${esc(dd)}</dd>`).join("")}</dl>
+      <dl class="reveal">${L.security.map(([dt, dd]) => `<dt>${esc(dt)}</dt><dd>${esc(dd)}</dd>`).join("")}</dl>
     </div>
   </section>
 
   <section id="faq">
     <div class="wrap faq">
-      <header class="section-head"><h2>${esc(L.faqTitle)}</h2></header>
+      <header class="section-head reveal"><p class="kicker">${esc(L.faqKicker)}</p><h2>${esc(L.faqTitle)}</h2></header>
       ${L.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}
     </div>
   </section>
 
   <section class="final">
-    <div class="wrap">
+    <div class="wrap reveal">
+      ${mark("", 96)}
       <h2>${esc(L.finalTitle)}</h2>
       <p>${esc(L.finalLede)}</p>
-      <div class="cta">${download}${contact}</div>
+      <div class="cta">${dl()}${share()}${contact()}</div>
+      ${notes}
     </div>
   </section>
 </main>
 <footer>
   <div class="wrap">
-    <a class="brand" href="${L.path}"><img src="/mizan-mark.svg" alt="" width="26" height="26"><b>${lang === "ar" ? "ميزان" : "Mizan"}</b></a>
+    <a class="brand" href="${L.path}"><img src="/img/emblem-96.png" alt="" width="30" height="30"><b>${esc(L.name)}</b></a>
     <span>${esc(L.footer)} ${esc(L.privacy)}</span>
     <nav><a href="${alt.path}" hreflang="${alt.lang}" lang="${alt.lang}">${alt.label}</a>${cfg.email ? `<a href="mailto:${esc(cfg.email)}">${esc(cfg.email)}</a>` : ""}</nav>
   </div>
 </footer>
-<script>
-  // A hairline under the header once the page scrolls.
-  const top = document.getElementById("top");
-  addEventListener("scroll", () => top.classList.toggle("scrolled", scrollY > 8), { passive: true });
-</script>
+<script src="/site.js" defer></script>
+<script type="application/json" id="i18n">${JSON.stringify({ shared: L.shared, title: L.title, url: cfg.download_url })}</script>
 </body>
 </html>
 `;
 }
 
+const script = `// Header on scroll, gentle reveals, and the "send me the link" button on phones.
+(() => {
+  const top = document.getElementById("top");
+  const onScroll = () => top.classList.toggle("scrolled", scrollY > 24);
+  onScroll();
+  addEventListener("scroll", onScroll, { passive: true });
+
+  const io = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+  }, { rootMargin: "0px 0px -8% 0px" }) : null;
+  document.querySelectorAll(".reveal").forEach((el) => io ? io.observe(el) : el.classList.add("in"));
+
+  const t = JSON.parse(document.getElementById("i18n").textContent);
+  document.querySelectorAll("[data-share]").forEach((b) => b.addEventListener("click", async () => {
+    const page = location.href.split("#")[0];
+    try {
+      if (navigator.share) { await navigator.share({ title: t.title, url: page }); return; }
+      await navigator.clipboard.writeText(page);
+      b.querySelector("[data-share-label]").textContent = t.shared;
+    } catch { /* closed or not allowed */ }
+  }));
+})();
+`;
+
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, "fr"), { recursive: true });
 cpSync(join(here, "src"), out, { recursive: true });
+writeFileSync(join(out, "site.js"), script);
 writeFileSync(join(out, "index.html"), page("ar"));
 writeFileSync(join(out, "fr", "index.html"), page("fr"));
 writeFileSync(join(out, "404.html"), page("ar").replace("<title>", '<meta name="robots" content="noindex">\n<title>'));
@@ -294,5 +398,10 @@ ${["ar", "fr"].map((l) => `  <url><loc>${abs(t[l].path)}</loc><lastmod>${today}<
   </url>`).join("\n")}
 </urlset>
 `);
-writeFileSync(join(out, "_headers"), `/fonts/*\n  Cache-Control: public, max-age=31536000, immutable\n/img/*\n  Cache-Control: public, max-age=604800\n/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'\n`);
+// The inline script only sets two classes before first paint (no flash of the wrong
+// download note); its hash is allowed by the content security policy below.
+const inline = 'document.documentElement.classList.add("js");if(!/Windows/i.test(navigator.userAgent)||/Windows Phone/i.test(navigator.userAgent))document.documentElement.classList.add("not-windows");';
+const { createHash } = await import("node:crypto");
+const hash = createHash("sha256").update(inline).digest("base64");
+writeFileSync(join(out, "_headers"), `/fonts/*\n  Cache-Control: public, max-age=31536000, immutable\n/img/*\n  Cache-Control: public, max-age=604800\n/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' 'sha256-${hash}'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'\n`);
 console.log("Built dist/ (ar, fr).");
