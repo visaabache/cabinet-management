@@ -229,6 +229,7 @@ ${origin ? `<meta property="og:url" content="${abs(L.path)}">\n<meta property="o
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
 <link rel="preload" href="/fonts/amiri-${lang === "ar" ? "arabic" : "latin"}-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css">
 <script>document.documentElement.classList.add("js");if(!/Windows/i.test(navigator.userAgent)||/Windows Phone/i.test(navigator.userAgent))document.documentElement.classList.add("not-windows");</script>
