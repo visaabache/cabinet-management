@@ -1,0 +1,33 @@
+# Publishes the dictation model (whisper.cpp, MIT licence) next to the installers, so
+# Mizan downloads it from the same place as the app and checks its SHA-256.
+name: Dictation model
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the model from the whisper.cpp project
+        run: |
+          curl -fL --retry 3 -o ggml-large-v3-turbo-q5_0.bin \
+            https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
+          sha256sum ggml-large-v3-turbo-q5_0.bin | tee MODEL-SHA256.txt
+          ls -l ggml-large-v3-turbo-q5_0.bin
+      - uses: softprops/action-gh-release@v2
+        with:
+          repository: visaabache/mizan-releases
+          token: ${{ secrets.MIZAN_RELEASES_TOKEN }}
+          tag_name: models-1
+          name: Mizan dictation model
+          body: |
+            Speech-to-text model used by Mizan's dictation (whisper.cpp large-v3-turbo, q5_0, MIT licence).
+            Mizan downloads it once and then works without Internet.
+          prerelease: true
+          files: |
+            ggml-large-v3-turbo-q5_0.bin
+            MODEL-SHA256.txt
