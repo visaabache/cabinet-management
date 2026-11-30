@@ -226,6 +226,8 @@ shell, CI, Windows installer.
       Arabic or French by the draft's language; «سطر جديد» / «à la ligne» starts a
       paragraph). The model (550 MB) is downloaded once from Mizan's releases and
       checked by SHA-256; audio is never written to disk. Needs an AVX2 processor.
+      A fast model (small, 181 MB, 3-4x faster) for slower computers; the time each
+      sentence took is shown, and Mizan suggests the fast model when dictation lags.
 - [ ] Text from scanned printed pages without Internet; handwriting only if the firm
       accepts sending the image out, with consent each time.
 - [ ] Firm settings for the bar (هيئة) and city, so the templates fill them too.

@@ -9,9 +9,10 @@ const FRAME = 1024;                 // 64 ms
 const PRE_ROLL = 5;                 // frames kept before speech starts (~320 ms)
 const END_SILENCE = 12;             // ~770 ms of silence ends a sentence
 const MIN_SPEECH = 6;               // ignore blips shorter than ~380 ms
-const MAX_FRAMES = Math.floor((22 * RATE) / FRAME); // cut long sentences at ~22 s
+const MAX_FRAMES = Math.floor((14 * RATE) / FRAME); // cut long sentences at ~14 s
 
 export type DictationState = "idle" | "starting" | "listening" | "error";
+export interface Transcript { text: string; audio_ms: number; took_ms: number }
 
 function toBase64(frames: Float32Array[]): string {
   const len = frames.reduce((n, f) => n + f.length, 0);
@@ -32,6 +33,8 @@ export function useDictation(lang: "ar" | "fr", onText: (text: string) => void, 
   const [state, setState] = useState<DictationState>("idle");
   const [pending, setPending] = useState(0);
   const [level, setLevel] = useState(0);
+  const [last, setLast] = useState<Transcript | null>(null);
+  const [since, setSince] = useState<number | null>(null);
   const stopRef = useRef<(() => void) | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const cb = useRef({ onText, onError, lang });
@@ -41,12 +44,15 @@ export function useDictation(lang: "ar" | "fr", onText: (text: string) => void, 
     const audio = toBase64(frames);
     setPending((n) => n + 1);
     queue.current = queue.current.then(async () => {
+      setSince(Date.now());
       try {
-        const text = await invoke<string>("dictation_transcribe", { audio, lang: cb.current.lang });
-        if (text.trim()) cb.current.onText(text.trim());
+        const t = await invoke<Transcript>("dictation_transcribe", { audio, lang: cb.current.lang });
+        setLast(t);
+        if (t.text.trim()) cb.current.onText(t.text.trim());
       } catch (err) {
         cb.current.onError(err);
       } finally {
+        setSince(null);
         setPending((n) => n - 1);
       }
     });
@@ -76,7 +82,10 @@ export function useDictation(lang: "ar" | "fr", onText: (text: string) => void, 
     const mute = ctx.createGain();
     mute.gain.value = 0;
 
-    let floor = 0.004;
+    // Voice activity: the noise floor follows the quietest frames (it drops at once and
+    // rises slowly, so it keeps tracking a fan or traffic even during speech). Speech
+    // starts well above it and ends when the level falls back near it (hysteresis).
+    let floor = 0.01;
     const before: Float32Array[] = [];
     let speech: Float32Array[] | null = null;
     let voiced = 0;
@@ -84,24 +93,24 @@ export function useDictation(lang: "ar" | "fr", onText: (text: string) => void, 
     let meter = 0;
 
     node.onaudioprocess = (e) => {
-      const input = e.inputBuffer.getChannelData(0);
-      const frame = new Float32Array(input);
+      const frame = new Float32Array(e.inputBuffer.getChannelData(0));
       let sum = 0;
       for (let i = 0; i < frame.length; i++) sum += frame[i] * frame[i];
       const rms = Math.sqrt(sum / frame.length);
-      // The noise floor follows quiet moments slowly; speech is well above it.
-      if (!speech) floor = floor * 0.97 + Math.min(rms, 0.05) * 0.03;
-      const loud = rms > Math.max(0.012, floor * 3);
+      floor = rms < floor ? rms : floor * 1.004;
+      floor = Math.max(floor, 0.0008);
+      const startsSpeech = rms > Math.max(0.01, floor * 3.2);
+      const keepsSpeech = rms > Math.max(0.006, floor * 2);
       if (++meter % 3 === 0) setLevel(Math.min(1, rms * 12));
 
       if (!speech) {
         before.push(frame);
         if (before.length > PRE_ROLL) before.shift();
-        if (loud) { speech = [...before]; before.length = 0; voiced = 1; quiet = 0; }
+        if (startsSpeech) { speech = [...before]; before.length = 0; voiced = 1; quiet = 0; }
         return;
       }
       speech.push(frame);
-      if (loud) { voiced++; quiet = 0; } else quiet++;
+      if (keepsSpeech) { voiced++; quiet = 0; } else quiet++;
       if (quiet >= END_SILENCE || speech.length >= MAX_FRAMES) {
         if (voiced >= MIN_SPEECH) send(speech);
         speech = null;
@@ -125,7 +134,7 @@ export function useDictation(lang: "ar" | "fr", onText: (text: string) => void, 
 
   useEffect(() => () => { stopRef.current?.(); stopRef.current = null; }, []);
 
-  return { state, pending, level, start, stop };
+  return { state, pending, level, last, since, start, stop };
 }
 
 const NEW_PARAGRAPH = /^(سطر جديد|فقرة جديدة|à la ligne|nouveau paragraphe|nouvelle ligne)[.،,!؟?]*$/i;

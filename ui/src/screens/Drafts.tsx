@@ -30,9 +30,12 @@ const words: Record<Lang, Record<string, string>> = {
     start: "محاذاة لليمين", center: "توسيط", end: "محاذاة لليسار", justify: "ضبط", undo: "تراجع", redo: "إعادة",
     hint: "كل «……» فراغ يجب ملؤه. اضغطوا «الفراغ التالي» للانتقال إليه.", filed_in: "في الملف: {m}",
     need_matter: "اربطوا المقال بملف لحفظه في وثائقه.", ar: "العربية", fr: "Français",
+    sec: "ث", waiting: "{n} في الانتظار", last_took: "آخر جملة ({a} ث من الكلام) استغرقت {t} ث", not_heard: "لم يُلتقط كلام واضح",
     dictate: "إملاء", stop_dictate: "إيقاف", listening: "يستمع… تكلموا بشكل طبيعي", writing: "يكتب…", model_title: "الإملاء الصوتي",
-    model_text: "تتكلمون، وميزان يكتب في المقال. يعمل على هذا الحاسوب بدون إنترنت، وصوتكم لا يغادره ولا يُسجَّل. يلزم تحميل نموذج اللغة مرة واحدة فقط (حوالي 550 ميغابايت).",
-    model_get: "تحميل النموذج الآن", later: "لاحقاً", model_progress: "جارٍ التحميل… {d} من {t} ميغابايت", stop_download: "إيقاف التحميل",
+    model_text: "تتكلمون، وميزان يكتب في المقال. يعمل على هذا الحاسوب بدون إنترنت، وصوتكم لا يغادره ولا يُسجَّل. يُحمَّل نموذج اللغة مرة واحدة فقط.",
+    model_get: "تحميل", precise: "دقيق (موصى به)", fast: "سريع", mb: "ميغابايت", in_use: "مستعمل الآن", use_this: "استعمال هذا النموذج",
+    precise_about: "أدق في العربية الفصحى والفرنسية. يحتاج حاسوباً حديثاً.", fast_about: "أسرع بثلاث إلى أربع مرات، وأقل دقة. للحواسيب الأبطأ.",
+    slow_hint: "الإملاء بطيء على هذا الحاسوب.", try_fast: "جربوا النموذج السريع", later: "لاحقاً", model_progress: "جارٍ التحميل… {d} من {t} ميغابايت", stop_download: "إيقاف التحميل",
     dictate_tip: "نصيحة: قولوا «سطر جديد» لبدء فقرة جديدة. اختاروا «……» بزر الفراغ التالي ثم أملوا لملئه.",
   },
   fr: {
@@ -47,9 +50,12 @@ const words: Record<Lang, Record<string, string>> = {
     start: "Aligner à gauche", center: "Centrer", end: "Aligner à droite", justify: "Justifier", undo: "Annuler", redo: "Rétablir",
     hint: "Chaque « …… » est un blanc à compléter. « Blanc suivant » vous y amène.", filed_in: "Dossier : {m}",
     need_matter: "Rattachez l'écrit à un dossier pour le classer dans ses documents.", ar: "العربية", fr: "Français",
+    sec: "s", waiting: "{n} en attente", last_took: "dernière phrase ({a} s de parole) : {t} s", not_heard: "aucune parole claire captée",
     dictate: "Dicter", stop_dictate: "Arrêter", listening: "À l'écoute… parlez normalement", writing: "Écriture…", model_title: "Dictée vocale",
-    model_text: "Vous parlez, Mizan écrit dans l'écrit. Fonctionne sur cet ordinateur sans Internet : votre voix n'en sort pas et n'est pas enregistrée. Le modèle de langue se télécharge une seule fois (environ 550 Mo).",
-    model_get: "Télécharger le modèle", later: "Plus tard", model_progress: "Téléchargement… {d} sur {t} Mo", stop_download: "Arrêter",
+    model_text: "Vous parlez, Mizan écrit dans l'écrit. Fonctionne sur cet ordinateur sans Internet : votre voix n'en sort pas et n'est pas enregistrée. Le modèle de langue se télécharge une seule fois.",
+    model_get: "Télécharger", precise: "Précis (recommandé)", fast: "Rapide", mb: "Mo", in_use: "Utilisé", use_this: "Utiliser ce modèle",
+    precise_about: "Plus précis en arabe et en français. Demande un ordinateur récent.", fast_about: "Trois à quatre fois plus rapide, moins précis. Pour les ordinateurs plus lents.",
+    slow_hint: "La dictée est lente sur cet ordinateur.", try_fast: "Essayer le modèle rapide", later: "Plus tard", model_progress: "Téléchargement… {d} sur {t} Mo", stop_download: "Arrêter",
     dictate_tip: "Astuce : dites « à la ligne » pour un nouveau paragraphe. Sélectionnez un « …… » avec Blanc suivant, puis dictez pour le remplir.",
   },
 };
@@ -286,6 +292,31 @@ function ToolIcon({ d }: { d: string }) {
   return <svg viewBox="0 0 24 24" className="h-[17px] w-[17px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d={d} /></svg>;
 }
 
+/** "Listening", or "writing… 6 s" while a sentence is being turned into text, and how
+ *  long the last one took, so a slow computer shows as slow rather than stuck. */
+function DictationStatus({ dict, w }: { dict: ReturnType<typeof useDictation>; w: Record<string, string> }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (dict.since === null) return;
+    const t = window.setInterval(() => tick((n) => n + 1), 500);
+    return () => window.clearInterval(t);
+  }, [dict.since]);
+  const secs = (ms: number) => (ms / 1000).toFixed(ms < 10_000 ? 1 : 0);
+  return (
+    <span className="me-2 text-[12.5px] font-semibold text-oxblood" role="status">
+      {dict.pending > 0
+        ? `${w.writing} ${dict.since ? secs(Date.now() - dict.since) + " " + w.sec : ""}${dict.pending > 1 ? ` · ${fill(w.waiting, { n: dict.pending - 1 })}` : ""}`
+        : w.listening}
+      {dict.last && <span className="ms-2 font-normal text-muted">{dict.last.text ? fill(w.last_took, { t: secs(dict.last.took_ms), a: secs(dict.last.audio_ms) }) : w.not_heard}</span>}
+    </span>
+  );
+}
+
+interface ModelStatus {
+  state: "missing" | "downloading" | "ready"; supported: boolean; selected: "precise" | "fast"; downloading: "precise" | "fast" | null;
+  models: { id: "precise" | "fast"; present: boolean; size_mb: number }[]; done: number; total: number;
+}
+
 export function DraftEditor({ id, onClose }: { id: string; onClose: () => void }) {
   const { lang: uiLang, errorText } = useI18n();
   const w = words[uiLang];
@@ -304,7 +335,7 @@ export function DraftEditor({ id, onClose }: { id: string; onClose: () => void }
   const lang: Lang = draft?.lang === "fr" ? "fr" : "ar";
   const rtl = lang === "ar";
   const caret = useRef<Range | null>(null);
-  const [model, setModel] = useState<{ state: string; supported: boolean; done: number; total: number } | null>(null);
+  const [model, setModel] = useState<ModelStatus | null>(null);
   const [askModel, setAskModel] = useState(false);
   const dict = useDictation(lang, (text) => insertDictated(text), (err) => {
     dict.stop();
@@ -343,11 +374,16 @@ export function DraftEditor({ id, onClose }: { id: string; onClose: () => void }
     changed();
   }
 
+  async function refreshModel() {
+    const st = await invoke<ModelStatus>("dictation_status");
+    setModel(st);
+    return st;
+  }
+
   async function toggleDictation() {
     if (dict.state === "listening" || dict.state === "starting") { dict.stop(); return; }
     try {
-      const st = await invoke<{ state: string; supported: boolean; done: number; total: number }>("dictation_status");
-      setModel(st);
+      const st = await refreshModel();
       if (!st.supported) { setNote({ text: errorTextRef.current({ code: "dictation_cpu", detail: null }), tone: "err" }); return; }
       if (st.state !== "ready") { setAskModel(true); return; }
       void invoke("dictation_prepare").catch((err) => setNote({ text: errorTextRef.current(asUiError(err)), tone: "err" }));
@@ -355,20 +391,28 @@ export function DraftEditor({ id, onClose }: { id: string; onClose: () => void }
     } catch (err) { setNote({ text: errorTextRef.current(asUiError(err)), tone: "err" }); }
   }
 
-  async function downloadModel() {
-    setModel((m) => ({ state: "downloading", supported: true, done: 0, total: m?.total ?? 0 }));
-    const off = await listen<[number, number]>("dictation-progress", (e) => setModel({ state: "downloading", supported: true, done: e.payload[0], total: e.payload[1] }));
+  /** Downloads a model (or simply switches to it when already here), then listens. */
+  async function chooseModel(id: "precise" | "fast") {
+    dict.stop();
+    const present = model?.models.find((m) => m.id === id)?.present;
+    const off = present ? () => {} : await listen<[number, number]>("dictation-progress", (e) => setModel((m) => m && { ...m, state: "downloading", downloading: id, done: e.payload[0], total: e.payload[1] }));
     try {
-      await invoke("dictation_download");
+      if (present) await invoke("dictation_select", { id });
+      else {
+        setModel((m) => m && { ...m, state: "downloading", downloading: id, done: 0, total: 0 });
+        await invoke("dictation_download", { id });
+      }
       setAskModel(false);
-      setModel(null);
+      await refreshModel();
       void invoke("dictation_prepare").catch(() => {});
       await dict.start();
     } catch (err) {
-      setModel(null);
+      await refreshModel().catch(() => {});
       setNote({ text: errorTextRef.current(asUiError(err)), tone: "err" });
     } finally { off(); }
   }
+
+  const slow = !!dict.last && dict.last.text !== "" && dict.last.took_ms > dict.last.audio_ms * 1.6 && model?.selected === "precise";
 
   useEffect(() => {
     records.get("draft", id).then((d) => {
@@ -558,9 +602,7 @@ export function DraftEditor({ id, onClose }: { id: string; onClose: () => void }
             </span>
             {dict.state === "listening" ? w.stop_dictate : w.dictate}
           </button>
-          {(dict.state === "listening" || dict.pending > 0) && (
-            <span className="me-2 text-[12.5px] font-semibold text-oxblood" role="status">{dict.pending > 0 ? w.writing : w.listening}</span>
-          )}
+          {(dict.state === "listening" || dict.pending > 0) && <DictationStatus dict={dict} w={w} />}
           {tools.map((t, i) => t === null
             ? <span key={`s${i}`} className="mx-1.5 h-5 w-px bg-line-strong" />
             : <button key={t.key} type="button" className="draft-tool" title={t.label} aria-label={t.label} onMouseDown={(e) => { e.preventDefault(); t.run(); }}>{t.el}</button>)}
@@ -572,25 +614,53 @@ export function DraftEditor({ id, onClose }: { id: string; onClose: () => void }
             {draft?.matter_title ? fill(w.filed_in, { m: String(draft.matter_title) }) + " · " : ""}{fill(w.words, { n: count })}
           </span>
         </div>
-      </header>
-      {askModel && (
-        <div className="mx-6 mt-3 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-brass/40 bg-[#fbf6ea] px-5 py-4">
-          <div className="min-w-64 flex-1">
-            <b className="display block text-[18px] text-navy">{w.model_title}</b>
-            <p className="mt-1 text-[13.5px] leading-relaxed text-ink-soft">{w.model_text}</p>
-            {model?.state === "downloading" && (
-              <div className="mt-3">
-                <div className="h-1.5 overflow-hidden rounded-full bg-line"><div className="h-full bg-brass transition-[width]" style={{ width: `${model.total ? Math.round((model.done / model.total) * 100) : 2}%` }} /></div>
-                <p className="mt-1.5 text-[12.5px] text-muted">{fill(w.model_progress, { d: Math.round(model.done / 1048576), t: Math.round(model.total / 1048576) || "…" })}</p>
-              </div>
-            )}
+      {slow && !askModel && (
+        <p className="mx-6 mb-3 mt-1 flex flex-wrap items-center gap-3 rounded-md bg-[#fbf6ea] px-3 py-2 text-[13.5px] text-ink-soft">
+          {w.slow_hint}
+          <button type="button" className="font-semibold text-navy underline decoration-brass/60 underline-offset-4" onClick={() => { setAskModel(true); void refreshModel(); }}>{w.try_fast}</button>
+        </p>
+      )}
+      {askModel && model && (
+        <div className="mx-6 mb-3 mt-1 max-h-[60vh] overflow-y-auto rounded-lg border border-brass/40 bg-[#fbf6ea] px-5 py-4">
+          <div className="flex items-start gap-4">
+            <div className="min-w-0 flex-1">
+              <b className="display block text-[18px] text-navy">{w.model_title}</b>
+              <p className="mt-1 max-w-3xl text-[13.5px] leading-relaxed text-ink-soft">{w.model_text}</p>
+            </div>
+            <button type="button" className="btn-ghost h-8 px-2" onClick={() => setAskModel(false)}>{w.later}</button>
           </div>
-          {model?.state === "downloading"
-            ? <button type="button" className="btn-ghost" onClick={() => void invoke("dictation_cancel")}>{w.stop_download}</button>
-            : <div className="flex gap-2"><button type="button" className="btn-primary" onClick={downloadModel}>{w.model_get}</button><button type="button" className="btn-ghost" onClick={() => setAskModel(false)}>{w.later}</button></div>}
+          <div className="mt-3 grid gap-2.5 md:grid-cols-2">
+            {model.models.map((m) => {
+              const busy = model.state === "downloading" && model.downloading === m.id;
+              const current = m.present && model.selected === m.id;
+              return (
+                <div key={m.id} className={`rounded-md border bg-white px-4 py-3 ${current ? "border-navy" : "border-line"}`}>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <b className="text-[15px] text-navy">{m.id === "precise" ? w.precise : w.fast}</b>
+                    <small className="text-[12.5px] text-muted">{m.size_mb} {w.mb}</small>
+                  </div>
+                  <p className="mt-0.5 text-[13px] leading-relaxed text-muted">{m.id === "precise" ? w.precise_about : w.fast_about}</p>
+                  {busy ? (
+                    <div className="mt-2.5">
+                      <div className="h-1.5 overflow-hidden rounded-full bg-line"><div className="h-full bg-brass transition-[width]" style={{ width: `${model.total ? Math.round((model.done / model.total) * 100) : 2}%` }} /></div>
+                      <div className="mt-1.5 flex items-center justify-between text-[12.5px] text-muted">
+                        <span>{fill(w.model_progress, { d: Math.round(model.done / 1048576), t: Math.round(model.total / 1048576) || "…" })}</span>
+                        <button type="button" className="font-semibold text-oxblood" onClick={() => void invoke("dictation_cancel")}>{w.stop_download}</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button type="button" className={`mt-2.5 ${current ? "btn-outline" : "btn-primary"} h-8 text-[13px]`} disabled={model.state === "downloading" || current} onClick={() => void chooseModel(m.id)}>
+                      {current ? w.in_use : m.present ? w.use_this : w.model_get}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
-      {note && <p className={`mx-6 mt-3 rounded-md px-3 py-2 text-[13.5px] ${note.tone === "err" ? "bg-oxblood/10 text-oxblood" : "bg-olive-soft text-olive"}`} role="alert">{note.text}</p>}
+      {note && <p className={`mx-6 mb-3 mt-1 rounded-md px-3 py-2 text-[13.5px] ${note.tone === "err" ? "bg-oxblood/10 text-oxblood" : "bg-olive-soft text-olive"}`} role="alert">{note.text}</p>}
+      </header>
       <div className="flex-1 px-6 py-8">
         <div ref={sheet} className="draft-sheet draft-text" contentEditable suppressContentEditableWarning spellCheck
           dir={rtl ? "rtl" : "ltr"} lang={lang} aria-label={title}
