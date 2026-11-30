@@ -1,0 +1,46 @@
+# Runs dictation end to end on Windows (model load and one transcription), with and
+# without flash attention, to catch problems that only appear there.
+name: Dictation check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Download the models
+        shell: bash
+        run: |
+          for m in ggml-small-q5_1.bin ggml-large-v3-turbo-q5_0.bin; do
+            curl -fsSL -o $m https://github.com/visaabache/mizan-releases/releases/download/models-1/$m
+          done
+      - name: Build the test
+        run: cargo test -p cabinet-app --lib --no-run
+      - name: Fast model, flash attention on
+        timeout-minutes: 8
+        shell: bash
+        run: MIZAN_MODEL=ggml-small-q5_1.bin MIZAN_WAV=src-tauri/tests/fixtures/speech-fr.wav MIZAN_LANG=fr cargo test -p cabinet-app --lib -- --ignored transcribes_a_file --nocapture
+      - name: Fast model, flash attention off
+        if: always()
+        timeout-minutes: 8
+        shell: bash
+        run: MIZAN_FLASH=0 MIZAN_MODEL=ggml-small-q5_1.bin MIZAN_WAV=src-tauri/tests/fixtures/speech-fr.wav MIZAN_LANG=fr cargo test -p cabinet-app --lib -- --ignored transcribes_a_file --nocapture
+      - name: Precise model, flash attention on
+        if: always()
+        timeout-minutes: 10
+        shell: bash
+        run: MIZAN_MODEL=ggml-large-v3-turbo-q5_0.bin MIZAN_WAV=src-tauri/tests/fixtures/speech-fr.wav MIZAN_LANG=fr cargo test -p cabinet-app --lib -- --ignored transcribes_a_file --nocapture

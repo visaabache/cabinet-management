@@ -358,11 +358,15 @@ mod tests {
         let bytes = std::fs::read(wav).unwrap();
         let samples: Vec<f32> = bytes[44..].chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0).collect();
         let mut p = whisper_rs::WhisperContextParameters::default();
-        p.flash_attn(true);
-        let ctx = whisper_rs::WhisperContext::new_with_params(&model, p).unwrap();
+        p.flash_attn(std::env::var("MIZAN_FLASH").map(|v| v != "0").unwrap_or(true));
         let t = std::time::Instant::now();
-        let text = super::transcribe(&ctx, &samples, &std::env::var("MIZAN_LANG").unwrap_or_default()).unwrap();
-        println!("{:.1}s audio in {:.1}s: {text}", samples.len() as f32 / 16000.0, t.elapsed().as_secs_f32());
+        let ctx = whisper_rs::WhisperContext::new_with_params(&model, p).unwrap();
+        println!("model loaded in {:.1}s", t.elapsed().as_secs_f32());
+        let lang = std::env::var("MIZAN_LANG").unwrap_or_default();
+        // As in the app: on another thread than the one that loaded the model.
+        let t = std::time::Instant::now();
+        let text = std::thread::spawn(move || super::transcribe(&ctx, &samples, &lang).map(|t| (t, samples.len()))).join().unwrap().unwrap();
+        println!("{:.1}s audio in {:.1}s: {}", text.1 as f32 / 16000.0, t.elapsed().as_secs_f32(), text.0);
     }
 
     #[test]
