@@ -14,10 +14,11 @@ jobs:
     steps:
       - name: Download the model from the whisper.cpp project
         run: |
-          curl -fL --retry 3 -o ggml-large-v3-turbo-q5_0.bin \
-            https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
-          sha256sum ggml-large-v3-turbo-q5_0.bin | tee MODEL-SHA256.txt
-          ls -l ggml-large-v3-turbo-q5_0.bin
+          for m in ggml-large-v3-turbo-q5_0.bin ggml-small-q5_1.bin; do
+            curl -fL --retry 3 -o $m https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$m
+          done
+          sha256sum ggml-*.bin | tee MODEL-SHA256.txt
+          ls -l ggml-*.bin
       - uses: softprops/action-gh-release@v2
         with:
           repository: visaabache/mizan-releases
@@ -25,9 +26,10 @@ jobs:
           tag_name: models-1
           name: Mizan dictation model
           body: |
-            Speech-to-text model used by Mizan's dictation (whisper.cpp large-v3-turbo, q5_0, MIT licence).
+            Speech-to-text models used by Mizan's dictation (whisper.cpp large-v3-turbo q5_0, and small q5_1 for slower computers; MIT licence).
             Mizan downloads it once and then works without Internet.
           prerelease: true
           files: |
             ggml-large-v3-turbo-q5_0.bin
+            ggml-small-q5_1.bin
             MODEL-SHA256.txt
