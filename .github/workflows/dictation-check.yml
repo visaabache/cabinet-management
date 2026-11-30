@@ -33,14 +33,14 @@ jobs:
       - name: Fast model, flash attention on
         timeout-minutes: 8
         shell: bash
-        run: MIZAN_MODEL=ggml-small-q5_1.bin MIZAN_WAV=src-tauri/tests/fixtures/speech-fr.wav MIZAN_LANG=fr cargo test -p cabinet-app --lib -- --ignored transcribes_a_file --nocapture
+        run: MIZAN_MODEL=$GITHUB_WORKSPACE/ggml-small-q5_1.bin MIZAN_WAV=$GITHUB_WORKSPACE/src-tauri/tests/fixtures/speech-fr.wav MIZAN_LANG=fr cargo test -p cabinet-app --lib -- --ignored transcribes_a_file --nocapture
       - name: Fast model, flash attention off
         if: always()
         timeout-minutes: 8
         shell: bash
-        run: MIZAN_FLASH=0 MIZAN_MODEL=ggml-small-q5_1.bin MIZAN_WAV=src-tauri/tests/fixtures/speech-fr.wav MIZAN_LANG=fr cargo test -p cabinet-app --lib -- --ignored transcribes_a_file --nocapture
+        run: MIZAN_FLASH=0 MIZAN_MODEL=$GITHUB_WORKSPACE/ggml-small-q5_1.bin MIZAN_WAV=$GITHUB_WORKSPACE/src-tauri/tests/fixtures/speech-fr.wav MIZAN_LANG=fr cargo test -p cabinet-app --lib -- --ignored transcribes_a_file --nocapture
       - name: Precise model, flash attention on
         if: always()
         timeout-minutes: 10
         shell: bash
-        run: MIZAN_MODEL=ggml-large-v3-turbo-q5_0.bin MIZAN_WAV=src-tauri/tests/fixtures/speech-fr.wav MIZAN_LANG=fr cargo test -p cabinet-app --lib -- --ignored transcribes_a_file --nocapture
+        run: MIZAN_MODEL=$GITHUB_WORKSPACE/ggml-large-v3-turbo-q5_0.bin MIZAN_WAV=$GITHUB_WORKSPACE/src-tauri/tests/fixtures/speech-fr.wav MIZAN_LANG=fr cargo test -p cabinet-app --lib -- --ignored transcribes_a_file --nocapture
