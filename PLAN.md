@@ -209,6 +209,23 @@ shell, CI, Windows installer.
 ### M11. Client portal (online only)
 - [ ] Separate authentication; clients see only their own matters and documents; all access audited.
 
+### M12. Writing pleadings (asked for by the firm, 2026-11-30)
+- [x] Drafts (المقالات): templates for the usual writings (opening petition, reply,
+      appeal, formal notice, request to the court, blank page) in Arabic and French,
+      filled from the matter (client and identity, adverse parties, addresses, court,
+      file number, next hearing, lawyer, firm, today's date); «……» marks each blank
+      and «next blank» jumps to it. The body is a small structured document, never
+      HTML, checked on every write and searchable.
+- [x] Editor on a page that looks like the printed one: bold, italic, underline,
+      title/heading/paragraph, alignment, undo; saved as you type.
+- [x] Export to Word (.docx written by Mizan, right-to-left, A4, page numbers) and to
+      PDF (printed by WebView2's own engine, so Arabic is shaped as on screen); filing
+      in the matter's documents adds a new version each time.
+- [ ] Dictation without Internet (speech-to-text on the computer itself).
+- [ ] Text from scanned printed pages without Internet; handwriting only if the firm
+      accepts sending the image out, with consent each time.
+- [ ] Firm settings for the bar (هيئة) and city, so the templates fill them too.
+
 ## Top risks
 
 | # | Risk | Mitigation |

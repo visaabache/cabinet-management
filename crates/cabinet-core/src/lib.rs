@@ -7,6 +7,7 @@ pub mod calendar;
 pub mod conflicts;
 pub mod db;
 pub mod documents;
+pub mod drafts;
 pub mod entities;
 pub mod error;
 pub mod hlc;

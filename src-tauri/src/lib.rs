@@ -504,6 +504,75 @@ async fn document_export(state: State<'_, AppState>, document_id: String, versio
     with_session(&state, |s| s.audit("document.exported", Some(&serde_json::json!({ "document": document_id }))).map(|_| ()))
 }
 
+// ------------------------------------------------------------------ drafts
+
+/// Page.printToPDF options: A4 from the page's own CSS, page numbers in the footer.
+#[cfg(windows)]
+const PDF_PARAMS: &str = r#"{"printBackground":true,"preferCSSPageSize":true,"displayHeaderFooter":true,"headerTemplate":"<span></span>","footerTemplate":"<div style=\"width:100%;text-align:center;font-size:9pt;color:#666;font-family:serif\"><span class=\"pageNumber\"></span> / <span class=\"totalPages\"></span></div>","marginTop":0.9,"marginBottom":0.9,"marginLeft":0.9,"marginRight":0.9}"#;
+
+/// Prints the window as print styles show it (only the draft's sheet) to PDF, through
+/// WebView2's own Chromium engine, so Arabic is shaped exactly as on screen.
+#[cfg(windows)]
+async fn print_to_pdf(window: &tauri::WebviewWindow) -> Result<Vec<u8>, UiError> {
+    use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
+    use windows_core::HSTRING;
+    let (tx, rx) = std::sync::mpsc::channel::<Result<String, String>>();
+    window
+        .with_webview(move |wv| {
+            let done = tx.clone();
+            let start = move || -> windows_core::Result<()> {
+                let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, json| {
+                    let _ = done.send(result.map(|_| json).map_err(|e| e.message()));
+                    Ok(())
+                }));
+                unsafe {
+                    let core = wv.controller().CoreWebView2()?;
+                    core.CallDevToolsProtocolMethod(&HSTRING::from("Page.printToPDF"), &HSTRING::from(PDF_PARAMS), &handler)
+                }
+            };
+            if let Err(e) = start() {
+                let _ = tx.send(Err(e.message()));
+            }
+        })
+        .map_err(|_| ui("pdf_failed"))?;
+    let reply = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(std::time::Duration::from_secs(90)))
+        .await
+        .map_err(|_| ui("pdf_failed"))?
+        .map_err(|_| ui("pdf_failed"))?
+        .map_err(|_| ui("pdf_failed"))?;
+    let data = serde_json::from_str::<Value>(&reply).ok()
+        .and_then(|v| v.get("data").and_then(Value::as_str).map(str::to_string))
+        .ok_or(ui("pdf_failed"))?;
+    data_encoding::BASE64.decode(data.as_bytes()).map_err(|_| ui("pdf_failed"))
+}
+
+#[cfg(not(windows))]
+async fn print_to_pdf(_window: &tauri::WebviewWindow) -> Result<Vec<u8>, UiError> {
+    Err(ui("pdf_unsupported"))
+}
+
+/// Exports a draft as Word or PDF: saved where the user chose (`dest`) and/or filed in
+/// the matter's documents (`file`). Returns the filed document, if any.
+#[tauri::command]
+async fn draft_export(window: tauri::WebviewWindow, state: State<'_, AppState>, id: String, format: String, dest: Option<String>, file: bool) -> Result<Option<Map<String, Value>>, UiError> {
+    let (name, bytes) = match format.as_str() {
+        "docx" => with_session(&state, |s| s.draft_docx(&id))?,
+        "pdf" => {
+            let title = with_session(&state, |s| s.get("draft", &id))?.and_then(|d| d.get("title").and_then(Value::as_str).map(str::to_string)).ok_or(ui("not_found"))?;
+            (cabinet_core::drafts::export_name(&title, "pdf"), print_to_pdf(&window).await?)
+        }
+        _ => return Err(ui("internal")),
+    };
+    if let Some(dest) = dest.filter(|d| !d.is_empty()) {
+        std::fs::write(&dest, &bytes).map_err(|e| UiError::from(Error::Io(e)))?;
+        with_session(&state, |s| s.audit("draft.exported", Some(&serde_json::json!({ "draft": id, "format": format }))).map(|_| ()))?;
+    }
+    if file {
+        return with_session(&state, |s| s.file_draft(&id, &name, &bytes)).map(Some);
+    }
+    Ok(None)
+}
+
 #[tauri::command]
 fn record_create(state: State<AppState>, entity: String, values: Map<String, Value>) -> Result<Map<String, Value>, UiError> {
     with_session(&state, |s| s.create(&entity, &values))
@@ -532,7 +601,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            status, create_vault, unlock, recover, lock, change_password, verify_audit, activity_log, firm_profile, set_firm_profile, license_status, activate_license, conflict_run, conflict_decide, deadline_compute, agenda, backup_settings, set_backup_settings, backup_now, auto_backup, verify_backup, inspect_backup, restore_backup, office_status, office_start_server, office_pairing_code, office_revoke, office_join, office_sync, office_resolve, document_add, document_add_version, document_open, document_export,
+            status, create_vault, unlock, recover, lock, change_password, verify_audit, activity_log, firm_profile, set_firm_profile, license_status, activate_license, conflict_run, conflict_decide, deadline_compute, agenda, backup_settings, set_backup_settings, backup_now, auto_backup, verify_backup, inspect_backup, restore_backup, office_status, office_start_server, office_pairing_code, office_revoke, office_join, office_sync, office_resolve, document_add, document_add_version, document_open, document_export, draft_export,
             schema, record_list, record_get, record_create, record_update, record_delete
         ])
         .run(tauri::generate_context!())

@@ -125,7 +125,7 @@ pub const ENTITIES: &[Entity] = &[
         )],
         children: &[
             ("matter_party", "matter_id"), ("task", "matter_id"), ("time_entry", "matter_id"),
-            ("hearing", "matter_id"), ("deadline", "matter_id"), ("document", "matter_id"),
+            ("hearing", "matter_id"), ("deadline", "matter_id"), ("document", "matter_id"), ("draft", "matter_id"),
         ],
         blocked_by: &[],
     },
@@ -257,6 +257,21 @@ pub const ENTITIES: &[Entity] = &[
             f("note", T),
         ],
         extra: &[],
+        children: &[],
+        blocked_by: &[],
+    },
+    Entity {
+        name: "draft",
+        fields: &[
+            f("matter_id", Kind::Ref { entity: "matter" }),
+            search(req("title", T)),
+            f("template", SHORT),
+            dflt(req("lang", Kind::Choice { options: &["ar", "fr"] }), "ar"),
+            req("body", Kind::Json { max: 2_000_000 }),
+            dflt(req("status", Kind::Choice { options: &["draft", "final"] }), "draft"),
+            f("document_id", Kind::Ref { entity: "document" }),
+        ],
+        extra: &[("matter_title", "(SELECT m.title FROM matter m WHERE m.id = draft.matter_id)")],
         children: &[],
         blocked_by: &[],
     },
@@ -415,6 +430,7 @@ fn check_rules(tx: &Transaction, e: &Entity, id: &str, row: &Map<String, Value>)
             (Some(o), Some(c)) if c < o => Err(invalid("closed_on", "before_opened")),
             _ => Ok(()),
         },
+        "draft" => crate::drafts::parse(text("body").unwrap_or("")).map(|_| ()),
         "hearing" => match text("at_time") {
             Some(t) if !valid_time(t) => Err(invalid("at_time", "invalid")),
             _ => Ok(()),
@@ -445,9 +461,14 @@ fn check_rules(tx: &Transaction, e: &Entity, id: &str, row: &Map<String, Value>)
 }
 
 fn search_text(e: &Entity, row: &Map<String, Value>) -> String {
-    let parts: Vec<String> = e.fields.iter().filter(|f| f.searchable)
+    let mut parts: Vec<String> = e.fields.iter().filter(|f| f.searchable)
         .filter_map(|f| row.get(f.name).and_then(Value::as_str).map(normalize))
         .collect();
+    if e.name == "draft" {
+        if let Some(body) = row.get("body").and_then(Value::as_str).and_then(|b| crate::drafts::parse(b).ok()) {
+            parts.push(normalize(&crate::drafts::plain_text(&body)));
+        }
+    }
     parts.join(" ")
 }
 

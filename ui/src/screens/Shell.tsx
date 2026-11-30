@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, asUiError, type FirmProfile, type LicenseStatus, type UiError, type VerifyReport } from "../api";
 import { useI18n } from "../App";
 import { fmt, type Strings } from "../i18n";
@@ -7,11 +7,12 @@ import { BackupBanner, BackupCard, useAutoBackup, useBackupSettings } from "./Ba
 import { Calendar } from "./Calendar";
 import { Conflicts } from "./Conflicts";
 import { DocumentsPage } from "./Documents";
+import { DraftEditor, DraftNav, DraftsPage } from "./Drafts";
 import { OfficeCard, SyncIndicator, useBackgroundSync, useOfficeStatus, type OfficeStatus } from "./Office";
 import { AllTasks, Clients, Matters, PageHeader } from "./Records";
 import { Dashboard } from "./Dashboard";
 
-type Page = "dashboard" | "clients" | "matters" | "calendar" | "documents" | "conflicts" | "tasks" | "activity" | "settings";
+type Page = "dashboard" | "clients" | "matters" | "calendar" | "drafts" | "documents" | "conflicts" | "tasks" | "activity" | "settings";
 
 const icons: Record<string, ReactNode> = {
   dashboard: <path d="M3 12l9-8 9 8M5 10v10h14V10" />,
@@ -19,6 +20,7 @@ const icons: Record<string, ReactNode> = {
   matters: <><path d="M3 7h6l2 2h10v11H3z" /><path d="M3 7V4h7l2 2" /></>,
   calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>,
   conflicts: <><path d="M12 3l9 16H3z" /><path d="M12 10v4M12 17v.5" /></>,
+  drafts: <><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4M14 20h6" /></>,
   documents: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></>,
   tasks: <><path d="M9 6h11M9 12h11M9 18h11" /><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" /></>,
   activity: <><path d="M12 8v4l3 2" /><circle cx="12" cy="12" r="9" /></>,
@@ -48,8 +50,10 @@ export function Shell({ onLock }: { onLock: () => void }) {
   useBackgroundSync((ok) => { setReachable(ok); reloadOffice(); });
   useEffect(reloadOffice, [page, reloadOffice]);
   useEffect(() => { api.status().then((s) => setUserName(s.user_name ?? "")); }, []);
-  const go = (p: Page) => { setPage(p); setMatterId(null); };
-  const openMatter = (id: string) => { setPage("matters"); setMatterId(id); };
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const go = (p: Page) => { setPage(p); setMatterId(null); setDraftId(null); };
+  const openMatter = (id: string) => { setPage("matters"); setMatterId(id); setDraftId(null); };
+  const closeDraft = useCallback(() => setDraftId(null), []);
 
   const navItem = (key: string, label: string, opts: { active?: boolean; onClick?: () => void }) => (
     <button key={key} type="button" onClick={opts.onClick} aria-current={opts.active ? "page" : undefined}
@@ -79,6 +83,7 @@ export function Shell({ onLock }: { onLock: () => void }) {
           {navItem("clients", t.nav_clients, { active: page === "clients", onClick: () => go("clients") })}
           {navItem("matters", t.nav_matters, { active: page === "matters", onClick: () => go("matters") })}
           {navItem("calendar", t.nav_calendar, { active: page === "calendar", onClick: () => go("calendar") })}
+          {navItem("drafts", t.nav_drafts, { active: page === "drafts", onClick: () => go("drafts") })}
           {navItem("documents", t.nav_documents, { active: page === "documents", onClick: () => go("documents") })}
           {navItem("tasks", t.nav_tasks, { active: page === "tasks", onClick: () => go("tasks") })}
           {navItem("conflicts", t.nav_conflicts, { active: page === "conflicts", onClick: () => go("conflicts") })}
@@ -103,6 +108,8 @@ export function Shell({ onLock }: { onLock: () => void }) {
         </div>
       </aside>
       <main className="min-w-0 overflow-y-auto">
+        <DraftNav.Provider value={setDraftId}>
+        {draftId ? <DraftEditor key={draftId} id={draftId} onClose={closeDraft} /> : <>
         {license && <LicenseBanner status={license} onOpen={() => go("settings")} />}
         <BackupBanner settings={backup} onOpen={() => go("settings")} />
         {page === "dashboard" && <Dashboard go={go} openMatter={openMatter} userName={userName} />}
@@ -114,6 +121,9 @@ export function Shell({ onLock }: { onLock: () => void }) {
         {page === "tasks" && <AllTasks />}
         {page === "activity" && <ActivityLog />}
         {page === "settings" && <Settings firm={firm} onFirmChange={setFirm} license={license} onLicense={setLicense} onBackupChange={reloadBackup} office={office} reloadOffice={reloadOffice} />}
+        {page === "drafts" && <DraftsPage />}
+        </>}
+        </DraftNav.Provider>
       </main>
     </div>
   );

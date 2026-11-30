@@ -446,6 +446,7 @@ name = "cabinet-app"
 version = "0.2.0"
 dependencies = [
  "cabinet-core",
+ "data-encoding",
  "serde",
  "serde_json",
  "tauri",
@@ -453,6 +454,8 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
  "tempfile",
+ "webview2-com",
+ "windows-core",
 ]
 
 [[package]]

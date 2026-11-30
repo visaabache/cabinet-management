@@ -74,7 +74,27 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-navy); }
 
 /* Printing the recovery key prints only the key. */
 @media print {
-  body * { visibility: hidden; }
+  html:not(.printing-draft) body * { visibility: hidden; }
   [data-testid="recovery-key"], [data-testid="recovery-key"] * { visibility: visible; }
   [data-testid="recovery-key"] { position: absolute; inset: 40px 40px auto; font-size: 20px; }
+}
+
+/* ------------------------------------------------------------------ drafts
+   The same typography on screen (the paper sheet in the editor) and in print/PDF. */
+.draft-text { font-family: var(--font-serif); color: #14171c; font-size: 17px; line-height: 1.9; font-variant-numeric: lining-nums; }
+.draft-text h2 { font-size: 1.45em; font-weight: 700; text-align: center; margin: 1em 0 .6em; line-height: 1.5; }
+.draft-text h3 { font-size: 1.12em; font-weight: 700; text-decoration: underline; text-underline-offset: .28em; text-decoration-thickness: 1px; margin: 1em 0 .3em; break-after: avoid; }
+.draft-text p { margin: 0 0 .35em; orphans: 2; widows: 2; }
+.draft-text b { font-weight: 700; }
+.draft-sheet { width: min(100%, 820px); min-height: 1060px; margin-inline: auto; padding: 84px 88px 96px; background: #fff; border: 1px solid var(--color-line); box-shadow: 0 1px 2px rgb(20 23 28 / .04), 0 12px 32px -18px rgb(20 23 28 / .25); outline: none; }
+.draft-sheet:focus-visible { border-color: color-mix(in srgb, var(--color-brass) 55%, white); }
+.draft-tool { @apply grid h-8 min-w-8 place-items-center rounded px-2 text-[13.5px] font-semibold text-ink-soft hover:bg-navy/[0.06] hover:text-navy; }
+.draft-tool[aria-pressed="true"] { @apply bg-navy/[0.08] text-navy; }
+#print-root { display: none; }
+@media print {
+  @page { size: A4; margin: 22mm 22mm 20mm; }
+  html.printing-draft #root { display: none !important; }
+  html.printing-draft, html.printing-draft body { height: auto !important; background: #fff !important; }
+  html.printing-draft #print-root { display: block; }
+  html.printing-draft .draft-text { font-size: 13.5pt; line-height: 1.8; }
 }
