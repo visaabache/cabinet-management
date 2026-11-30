@@ -13,6 +13,8 @@ import { dateText } from "../format";
 import type { Lang } from "../i18n";
 import { BLANK, buildBody, TEMPLATES, type Template, type TemplateId } from "../drafts/templates";
 import { parseBody, readFrom, renderInto, wordCount, type Body } from "../drafts/model";
+import { spokenParts, useDictation } from "../drafts/dictation";
+import { listen } from "@tauri-apps/api/event";
 import { Badge, Empty, PageHeader, SubList, useList } from "./Records";
 
 const words: Record<Lang, Record<string, string>> = {
@@ -28,6 +30,10 @@ const words: Record<Lang, Record<string, string>> = {
     start: "محاذاة لليمين", center: "توسيط", end: "محاذاة لليسار", justify: "ضبط", undo: "تراجع", redo: "إعادة",
     hint: "كل «……» فراغ يجب ملؤه. اضغطوا «الفراغ التالي» للانتقال إليه.", filed_in: "في الملف: {m}",
     need_matter: "اربطوا المقال بملف لحفظه في وثائقه.", ar: "العربية", fr: "Français",
+    dictate: "إملاء", stop_dictate: "إيقاف", listening: "يستمع… تكلموا بشكل طبيعي", writing: "يكتب…", model_title: "الإملاء الصوتي",
+    model_text: "تتكلمون، وميزان يكتب في المقال. يعمل على هذا الحاسوب بدون إنترنت، وصوتكم لا يغادره ولا يُسجَّل. يلزم تحميل نموذج اللغة مرة واحدة فقط (حوالي 550 ميغابايت).",
+    model_get: "تحميل النموذج الآن", later: "لاحقاً", model_progress: "جارٍ التحميل… {d} من {t} ميغابايت", stop_download: "إيقاف التحميل",
+    dictate_tip: "نصيحة: قولوا «سطر جديد» لبدء فقرة جديدة. اختاروا «……» بزر الفراغ التالي ثم أملوا لملئه.",
   },
   fr: {
     title: "Écrits", sub: "Requêtes, mémoires, mises en demeure : choisissez un modèle, Mizan remplit les parties, le tribunal et le numéro de dossier, vous complétez.",
@@ -41,6 +47,10 @@ const words: Record<Lang, Record<string, string>> = {
     start: "Aligner à gauche", center: "Centrer", end: "Aligner à droite", justify: "Justifier", undo: "Annuler", redo: "Rétablir",
     hint: "Chaque « …… » est un blanc à compléter. « Blanc suivant » vous y amène.", filed_in: "Dossier : {m}",
     need_matter: "Rattachez l'écrit à un dossier pour le classer dans ses documents.", ar: "العربية", fr: "Français",
+    dictate: "Dicter", stop_dictate: "Arrêter", listening: "À l'écoute… parlez normalement", writing: "Écriture…", model_title: "Dictée vocale",
+    model_text: "Vous parlez, Mizan écrit dans l'écrit. Fonctionne sur cet ordinateur sans Internet : votre voix n'en sort pas et n'est pas enregistrée. Le modèle de langue se télécharge une seule fois (environ 550 Mo).",
+    model_get: "Télécharger le modèle", later: "Plus tard", model_progress: "Téléchargement… {d} sur {t} Mo", stop_download: "Arrêter",
+    dictate_tip: "Astuce : dites « à la ligne » pour un nouveau paragraphe. Sélectionnez un « …… » avec Blanc suivant, puis dictez pour le remplir.",
   },
 };
 
@@ -293,6 +303,72 @@ export function DraftEditor({ id, onClose }: { id: string; onClose: () => void }
   errorTextRef.current = errorText;
   const lang: Lang = draft?.lang === "fr" ? "fr" : "ar";
   const rtl = lang === "ar";
+  const caret = useRef<Range | null>(null);
+  const [model, setModel] = useState<{ state: string; supported: boolean; done: number; total: number } | null>(null);
+  const [askModel, setAskModel] = useState(false);
+  const dict = useDictation(lang, (text) => insertDictated(text), (err) => {
+    dict.stop();
+    setNote({ text: errorTextRef.current(asUiError(err)), tone: "err" });
+  });
+
+  // Remembers where the cursor was in the sheet, so dictated text lands there even
+  // when the lawyer has clicked a button meanwhile.
+  useEffect(() => {
+    const track = () => {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount && sheet.current?.contains(sel.anchorNode)) caret.current = sel.getRangeAt(0).cloneRange();
+    };
+    document.addEventListener("selectionchange", track);
+    return () => document.removeEventListener("selectionchange", track);
+  }, []);
+
+  function insertDictated(text: string) {
+    const root = sheet.current;
+    if (!root) return;
+    root.focus();
+    const sel = window.getSelection();
+    if (!sel) return;
+    let range = caret.current && root.contains(caret.current.startContainer) ? caret.current : null;
+    if (!range) { range = document.createRange(); range.selectNodeContents(root); range.collapse(false); }
+    sel.removeAllRanges();
+    sel.addRange(range);
+    for (const part of spokenParts(text)) {
+      if (part.newParagraph) { document.execCommand("insertParagraph"); continue; }
+      const r = sel.getRangeAt(0);
+      const node = r.startContainer;
+      const before = r.collapsed && node.nodeType === Node.TEXT_NODE && r.startOffset > 0 ? (node as Text).data[r.startOffset - 1] : "";
+      document.execCommand("insertText", false, (before && !/\s/.test(before) ? " " : "") + part.text);
+    }
+    if (sel.rangeCount) caret.current = sel.getRangeAt(0).cloneRange();
+    changed();
+  }
+
+  async function toggleDictation() {
+    if (dict.state === "listening" || dict.state === "starting") { dict.stop(); return; }
+    try {
+      const st = await invoke<{ state: string; supported: boolean; done: number; total: number }>("dictation_status");
+      setModel(st);
+      if (!st.supported) { setNote({ text: errorTextRef.current({ code: "dictation_cpu", detail: null }), tone: "err" }); return; }
+      if (st.state !== "ready") { setAskModel(true); return; }
+      void invoke("dictation_prepare").catch((err) => setNote({ text: errorTextRef.current(asUiError(err)), tone: "err" }));
+      await dict.start();
+    } catch (err) { setNote({ text: errorTextRef.current(asUiError(err)), tone: "err" }); }
+  }
+
+  async function downloadModel() {
+    setModel((m) => ({ state: "downloading", supported: true, done: 0, total: m?.total ?? 0 }));
+    const off = await listen<[number, number]>("dictation-progress", (e) => setModel({ state: "downloading", supported: true, done: e.payload[0], total: e.payload[1] }));
+    try {
+      await invoke("dictation_download");
+      setAskModel(false);
+      setModel(null);
+      void invoke("dictation_prepare").catch(() => {});
+      await dict.start();
+    } catch (err) {
+      setModel(null);
+      setNote({ text: errorTextRef.current(asUiError(err)), tone: "err" });
+    } finally { off(); }
+  }
 
   useEffect(() => {
     records.get("draft", id).then((d) => {
@@ -474,6 +550,17 @@ export function DraftEditor({ id, onClose }: { id: string; onClose: () => void }
           <button type="button" className="btn-primary" onClick={fileInMatter} disabled={!!busy || !draft?.matter_id} title={draft?.matter_id ? "" : w.need_matter}>{busy === "file" ? w.exporting : w.file}</button>
         </div>
         <div className="flex flex-wrap items-center gap-0.5 px-5 pb-2" role="toolbar">
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); void toggleDictation(); }} aria-pressed={dict.state === "listening"}
+            className={`me-2 inline-flex h-8 items-center gap-2 rounded-full border px-3 text-[13.5px] font-semibold transition-colors ${dict.state === "listening" ? "border-oxblood bg-oxblood text-white" : "border-line-strong bg-white text-navy hover:border-navy/40"}`}>
+            <span className="relative grid h-4 w-4 place-items-center">
+              {dict.state === "listening" && <span className="absolute inset-0 rounded-full bg-white/40" style={{ transform: `scale(${1 + dict.level * 1.6})`, transition: "transform 90ms linear" }} />}
+              <svg viewBox="0 0 24 24" className="relative h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+            </span>
+            {dict.state === "listening" ? w.stop_dictate : w.dictate}
+          </button>
+          {(dict.state === "listening" || dict.pending > 0) && (
+            <span className="me-2 text-[12.5px] font-semibold text-oxblood" role="status">{dict.pending > 0 ? w.writing : w.listening}</span>
+          )}
           {tools.map((t, i) => t === null
             ? <span key={`s${i}`} className="mx-1.5 h-5 w-px bg-line-strong" />
             : <button key={t.key} type="button" className="draft-tool" title={t.label} aria-label={t.label} onMouseDown={(e) => { e.preventDefault(); t.run(); }}>{t.el}</button>)}
@@ -486,6 +573,23 @@ export function DraftEditor({ id, onClose }: { id: string; onClose: () => void }
           </span>
         </div>
       </header>
+      {askModel && (
+        <div className="mx-6 mt-3 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-brass/40 bg-[#fbf6ea] px-5 py-4">
+          <div className="min-w-64 flex-1">
+            <b className="display block text-[18px] text-navy">{w.model_title}</b>
+            <p className="mt-1 text-[13.5px] leading-relaxed text-ink-soft">{w.model_text}</p>
+            {model?.state === "downloading" && (
+              <div className="mt-3">
+                <div className="h-1.5 overflow-hidden rounded-full bg-line"><div className="h-full bg-brass transition-[width]" style={{ width: `${model.total ? Math.round((model.done / model.total) * 100) : 2}%` }} /></div>
+                <p className="mt-1.5 text-[12.5px] text-muted">{fill(w.model_progress, { d: Math.round(model.done / 1048576), t: Math.round(model.total / 1048576) || "…" })}</p>
+              </div>
+            )}
+          </div>
+          {model?.state === "downloading"
+            ? <button type="button" className="btn-ghost" onClick={() => void invoke("dictation_cancel")}>{w.stop_download}</button>
+            : <div className="flex gap-2"><button type="button" className="btn-primary" onClick={downloadModel}>{w.model_get}</button><button type="button" className="btn-ghost" onClick={() => setAskModel(false)}>{w.later}</button></div>}
+        </div>
+      )}
       {note && <p className={`mx-6 mt-3 rounded-md px-3 py-2 text-[13.5px] ${note.tone === "err" ? "bg-oxblood/10 text-oxblood" : "bg-olive-soft text-olive"}`} role="alert">{note.text}</p>}
       <div className="flex-1 px-6 py-8">
         <div ref={sheet} className="draft-sheet draft-text" contentEditable suppressContentEditableWarning spellCheck
@@ -497,7 +601,7 @@ export function DraftEditor({ id, onClose }: { id: string; onClose: () => void }
             const mod = e.ctrlKey || e.metaKey;
             if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); void saveNow(); }
           }} />
-        <p className="mx-auto mt-4 max-w-[820px] text-center text-[12.5px] text-muted">{w.hint}</p>
+        <p className="mx-auto mt-4 max-w-[820px] text-center text-[12.5px] text-muted">{w.hint} {w.dictate_tip}</p>
         <div className="mx-auto mt-6 max-w-[820px] text-center">
           <button type="button" className="text-[13px] font-semibold text-oxblood/80 hover:text-oxblood" onClick={remove}>{w.delete}</button>
         </div>

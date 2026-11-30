@@ -221,7 +221,11 @@ shell, CI, Windows installer.
 - [x] Export to Word (.docx written by Mizan, right-to-left, A4, page numbers) and to
       PDF (printed by WebView2's own engine, so Arabic is shaped as on screen); filing
       in the matter's documents adds a new version each time.
-- [ ] Dictation without Internet (speech-to-text on the computer itself).
+- [x] Dictation without Internet: a microphone button in the editor; speech is cut at
+      each pause and written at the cursor (whisper.cpp large-v3-turbo on the computer,
+      Arabic or French by the draft's language; «سطر جديد» / «à la ligne» starts a
+      paragraph). The model (550 MB) is downloaded once from Mizan's releases and
+      checked by SHA-256; audio is never written to disk. Needs an AVX2 processor.
 - [ ] Text from scanned printed pages without Internet; handwriting only if the firm
       accepts sending the image out, with consent each time.
 - [ ] Firm settings for the bar (هيئة) and city, so the templates fill them too.

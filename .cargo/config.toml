@@ -1,0 +1,10 @@
+# whisper.cpp (dictation) is compiled for a common baseline of x86-64 CPUs with AVX2,
+# never for the build machine's own CPU: the installer is built on GitHub's servers
+# and must run on the firm's laptops. Mizan checks for AVX2 before loading the model.
+[env]
+GGML_NATIVE = "OFF"
+GGML_AVX = "ON"
+GGML_AVX2 = "ON"
+GGML_FMA = "ON"
+GGML_F16C = "ON"
+GGML_AVX512 = "OFF"

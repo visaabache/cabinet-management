@@ -9,6 +9,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{Manager, State};
 
+mod dictation;
+
 /// Failed unlock attempts allowed before a cool-down.
 const MAX_FAILED_ATTEMPTS: u32 = 5;
 const COOL_DOWN: Duration = Duration::from_secs(60);
@@ -588,6 +590,28 @@ fn record_delete(state: State<AppState>, entity: String, id: String) -> Result<(
     with_session(&state, |s| s.delete(&entity, &id))
 }
 
+/// Lets Mizan's own page use the microphone for dictation without WebView2's prompt
+/// (other permissions keep their default behaviour).
+#[cfg(windows)]
+fn allow_microphone(window: &tauri::WebviewWindow) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, COREWEBVIEW2_PERMISSION_STATE_ALLOW};
+    use webview2_com::PermissionRequestedEventHandler;
+    let _ = window.with_webview(|wv| unsafe {
+        let Ok(core) = wv.controller().CoreWebView2() else { return };
+        let handler = PermissionRequestedEventHandler::create(Box::new(|_, args| {
+            let Some(args) = args else { return Ok(()) };
+            let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
+            args.PermissionKind(&mut kind)?;
+            if kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE {
+                args.SetState(COREWEBVIEW2_PERMISSION_STATE_ALLOW)?;
+            }
+            Ok(())
+        }));
+        let mut token = 0i64;
+        let _ = core.add_PermissionRequested(&handler, &mut token);
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -598,10 +622,16 @@ pub fn run() {
             move_data_from_old_identifier(&dir);
             clear_open_copies();
             app.manage(AppState { dir: DataDir::new(dir), session: Mutex::new(None), failures: Mutex::new((0, None)), office: Mutex::new(None) });
+            app.manage(dictation::Dictation::default());
+            #[cfg(windows)]
+            if let Some(window) = app.get_webview_window("main") {
+                allow_microphone(&window);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             status, create_vault, unlock, recover, lock, change_password, verify_audit, activity_log, firm_profile, set_firm_profile, license_status, activate_license, conflict_run, conflict_decide, deadline_compute, agenda, backup_settings, set_backup_settings, backup_now, auto_backup, verify_backup, inspect_backup, restore_backup, office_status, office_start_server, office_pairing_code, office_revoke, office_join, office_sync, office_resolve, document_add, document_add_version, document_open, document_export, draft_export,
+            dictation::dictation_status, dictation::dictation_download, dictation::dictation_cancel, dictation::dictation_prepare, dictation::dictation_transcribe,
             schema, record_list, record_get, record_create, record_update, record_delete
         ])
         .run(tauri::generate_context!())
