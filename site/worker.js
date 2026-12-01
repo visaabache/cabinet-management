@@ -101,14 +101,18 @@ export function splitTranscript(text) {
 
 async function gemini(env, mime, data) {
   const model = env.GEMINI_MODEL || "gemini-flash-latest";
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ inline_data: { mime_type: mime, data } }, { text: GEMINI_PROMPT }] }],
-      generationConfig: { temperature: 0 },
-    }),
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const body = JSON.stringify({
+    contents: [{ role: "user", parts: [{ inline_data: { mime_type: mime, data } }, { text: GEMINI_PROMPT }] }],
+    generationConfig: { temperature: 0 },
   });
+  // Classic keys (AIza…) go in x-goog-api-key; if Google refuses a newer key that way,
+  // it is retried as a bearer token.
+  const send = (auth) => fetch(url, { method: "POST", headers: { "content-type": "application/json", ...auth }, body });
+  let r = await send({ "x-goog-api-key": env.GEMINI_API_KEY });
+  if ((r.status === 401 || r.status === 403) && !env.GEMINI_API_KEY.startsWith("AIza")) {
+    r = await send({ authorization: `Bearer ${env.GEMINI_API_KEY}` });
+  }
   const out = await r.json().catch(() => ({}));
   if (!r.ok || out.error) throw new VisionError(r.status, out.error?.message ?? `HTTP ${r.status}`);
   const text = (out.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
