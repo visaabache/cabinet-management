@@ -31,7 +31,7 @@ struct OfficeServer {
 }
 
 /// Errors sent to the UI as stable codes; the UI translates them.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 struct UiError {
     code: &'static str,
     detail: Option<String>,
@@ -632,7 +632,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             status, create_vault, unlock, recover, lock, change_password, verify_audit, activity_log, firm_profile, set_firm_profile, license_status, activate_license, conflict_run, conflict_decide, deadline_compute, agenda, backup_settings, set_backup_settings, backup_now, auto_backup, verify_backup, inspect_backup, restore_backup, office_status, office_start_server, office_pairing_code, office_revoke, office_join, office_sync, office_resolve, document_add, document_add_version, document_open, document_export, draft_export,
-            dictation::dictation_status, dictation::dictation_download, dictation::dictation_cancel, dictation::dictation_select, dictation::dictation_log, ocr::ocr_read, ocr::ocr_scan, dictation::dictation_prepare, dictation::dictation_transcribe,
+            dictation::dictation_status, dictation::dictation_download, dictation::dictation_cancel, dictation::dictation_select, dictation::dictation_log, ocr::ocr_read, ocr::ocr_scan, dictation::dictation_prepare, dictation::dictation_start, dictation::dictation_stop,
             schema, record_list, record_get, record_create, record_update, record_delete
         ])
         .run(tauri::generate_context!())

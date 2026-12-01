@@ -1,142 +1,59 @@
-// Dictation in the editor: the microphone is read in the page, cut into sentences at
-// each pause, and every sentence is turned into text by the app (whisper.cpp on this
-// computer). Nothing is recorded to disk and nothing leaves the computer.
+// Dictation in the editor. Mizan itself listens to the microphone, finds sentences at
+// pauses and turns them into text on this computer (whisper.cpp); the page only
+// starts and stops it and receives the finished text as events. Nothing is recorded
+// to disk and nothing leaves the computer.
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
-
-const RATE = 16_000;
-const FRAME = 1024;                 // 64 ms
-const PRE_ROLL = 5;                 // frames kept before speech starts (~320 ms)
-const END_SILENCE = 12;             // ~770 ms of silence ends a sentence
-const MIN_SPEECH = 6;               // ignore blips shorter than ~380 ms
-const MAX_FRAMES = Math.floor((14 * RATE) / FRAME); // cut long sentences at ~14 s
 
 export type DictationState = "idle" | "starting" | "listening" | "error";
 export interface Transcript { text: string; audio_ms: number; took_ms: number }
 
-function toBase64(frames: Float32Array[]): string {
-  const len = frames.reduce((n, f) => n + f.length, 0);
-  const pcm = new Int16Array(len);
-  let at = 0;
-  for (const f of frames) for (let i = 0; i < f.length; i++) pcm[at++] = Math.max(-1, Math.min(1, f[i])) * 0x7fff;
-  const bytes = new Uint8Array(pcm.buffer);
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-
-/**
- * Listens to the microphone while `start()`ed and calls `onText` with each sentence.
- * `level` (0..1) drives the small meter next to the button.
- */
+/** Listens while started and calls `onText` with each sentence. */
 export function useDictation(lang: "ar" | "fr", onText: (text: string) => void, onError: (err: unknown) => void) {
   const [state, setState] = useState<DictationState>("idle");
   const [pending, setPending] = useState(0);
   const [level, setLevel] = useState(0);
   const [last, setLast] = useState<Transcript | null>(null);
   const [since, setSince] = useState<number | null>(null);
-  const stopRef = useRef<(() => void) | null>(null);
-  const queue = useRef<Promise<void>>(Promise.resolve());
-  const cb = useRef({ onText, onError, lang });
-  cb.current = { onText, onError, lang };
+  const cb = useRef({ onText, onError });
+  cb.current = { onText, onError };
 
-  const send = useCallback((frames: Float32Array[]) => {
-    const audio = toBase64(frames);
-    setPending((n) => n + 1);
-    queue.current = queue.current.then(async () => {
-      setSince(Date.now());
-      try {
-        // Never wait forever: after two minutes the sentence is given up and reported.
-        const t = await Promise.race([
-          invoke<Transcript>("dictation_transcribe", { audio, lang: cb.current.lang }),
-          new Promise<never>((_, reject) => window.setTimeout(() => reject({ code: "dictation_timeout", detail: null }), 120_000)),
-        ]);
-        setLast(t);
-        if (t.text.trim()) cb.current.onText(t.text.trim());
-      } catch (err) {
-        cb.current.onError(err);
-      } finally {
-        setSince(null);
-        setPending((n) => n - 1);
-      }
-    });
+  useEffect(() => {
+    const offs: Promise<UnlistenFn>[] = [
+      listen<number>("dictation-level", (e) => setLevel(e.payload)),
+      listen("dictation-listening", () => setState("listening")),
+      listen("dictation-stopped", () => { setState((s) => (s === "error" ? s : "idle")); setLevel(0); }),
+      listen<{ pending: number; working: boolean }>("dictation-work", (e) => {
+        setPending(e.payload.pending);
+        setSince(e.payload.working ? Date.now() : null);
+      }),
+      listen<Transcript>("dictation-text", (e) => {
+        setLast(e.payload);
+        if (e.payload.text.trim()) cb.current.onText(e.payload.text.trim());
+      }),
+      listen<{ code: string; detail: string | null }>("dictation-error", (e) => {
+        if (e.payload.code === "microphone") setState("error");
+        cb.current.onError(e.payload);
+      }),
+    ];
+    return () => { offs.forEach((p) => p.then((off) => off()).catch(() => {})); };
   }, []);
 
+  const start = useCallback(async () => {
+    setState("starting");
+    try { await invoke("dictation_start", { lang }); }
+    catch (err) { setState("error"); cb.current.onError(err); }
+  }, [lang]);
+
   const stop = useCallback(() => {
-    stopRef.current?.();
-    stopRef.current = null;
+    void invoke("dictation_stop").catch(() => {});
     setState("idle");
     setLevel(0);
   }, []);
 
-  const start = useCallback(async () => {
-    if (stopRef.current) return;
-    setState("starting");
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    } catch (err) {
-      setState("error");
-      cb.current.onError({ code: "microphone" , detail: String(err) });
-      return;
-    }
-    const ctx = new AudioContext({ sampleRate: RATE });
-    const source = ctx.createMediaStreamSource(stream);
-    const node = ctx.createScriptProcessor(FRAME, 1, 1);
-    const mute = ctx.createGain();
-    mute.gain.value = 0;
-
-    // Voice activity: the noise floor follows the quietest frames (it drops at once and
-    // rises slowly, so it keeps tracking a fan or traffic even during speech). Speech
-    // starts well above it and ends when the level falls back near it (hysteresis).
-    let floor = 0.01;
-    const before: Float32Array[] = [];
-    let speech: Float32Array[] | null = null;
-    let voiced = 0;
-    let quiet = 0;
-    let meter = 0;
-
-    node.onaudioprocess = (e) => {
-      const frame = new Float32Array(e.inputBuffer.getChannelData(0));
-      let sum = 0;
-      for (let i = 0; i < frame.length; i++) sum += frame[i] * frame[i];
-      const rms = Math.sqrt(sum / frame.length);
-      floor = rms < floor ? rms : floor * 1.004;
-      floor = Math.max(floor, 0.0008);
-      const startsSpeech = rms > Math.max(0.01, floor * 3.2);
-      const keepsSpeech = rms > Math.max(0.006, floor * 2);
-      if (++meter % 3 === 0) setLevel(Math.min(1, rms * 12));
-
-      if (!speech) {
-        before.push(frame);
-        if (before.length > PRE_ROLL) before.shift();
-        if (startsSpeech) { speech = [...before]; before.length = 0; voiced = 1; quiet = 0; }
-        return;
-      }
-      speech.push(frame);
-      if (keepsSpeech) { voiced++; quiet = 0; } else quiet++;
-      if (quiet >= END_SILENCE || speech.length >= MAX_FRAMES) {
-        if (voiced >= MIN_SPEECH) send(speech);
-        speech = null;
-        voiced = 0;
-        quiet = 0;
-      }
-    };
-    source.connect(node);
-    node.connect(mute);
-    mute.connect(ctx.destination);
-    setState("listening");
-
-    stopRef.current = () => {
-      if (speech && voiced >= MIN_SPEECH) send(speech);
-      node.disconnect();
-      source.disconnect();
-      stream.getTracks().forEach((t) => t.stop());
-      void ctx.close();
-    };
-  }, [send]);
-
-  useEffect(() => () => { stopRef.current?.(); stopRef.current = null; }, []);
+  // Leaving the editor stops listening (sentences already said are still written).
+  useEffect(() => () => { void invoke("dictation_stop").catch(() => {}); }, []);
 
   return { state, pending, level, last, since, start, stop };
 }

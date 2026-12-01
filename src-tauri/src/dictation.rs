@@ -28,8 +28,6 @@ pub const MODELS: &[ModelInfo] = &[
     ModelInfo { id: "fast", file: "ggml-small-q5_1.bin", sha256: "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb", size_mb: 181 },
 ];
 const RELEASE: &str = "https://github.com/visaabache/mizan-releases/releases/download/models-1/";
-/// Longest piece of speech transcribed at once (the model's window is 30 s).
-const MAX_SAMPLES: usize = 16_000 * 30;
 
 fn model(id: &str) -> Result<&'static ModelInfo, UiError> {
     MODELS.iter().find(|m| m.id == id).ok_or(ui("internal"))
@@ -37,6 +35,7 @@ fn model(id: &str) -> Result<&'static ModelInfo, UiError> {
 
 #[derive(Default)]
 pub struct Dictation {
+    live: Mutex<Live>,
     /// The loaded model and its id.
     model: Mutex<Option<(&'static str, Arc<WhisperContext>)>>,
     downloading: Mutex<Option<&'static str>>,
@@ -287,37 +286,261 @@ fn prompt(lang: &str) -> &'static str {
 
 /// The text of one sentence, with how long it was and how long it took (shown to the
 /// user, so a slow computer is visible rather than looking stuck).
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Transcript {
     text: String,
     audio_ms: u64,
     took_ms: u64,
 }
 
-/// Transcribes one piece of speech: 16 kHz mono, 16-bit little-endian PCM in base64.
-#[tauri::command]
-pub async fn dictation_transcribe(app: AppHandle, audio: String, lang: String) -> Result<Transcript, UiError> {
-    let bytes = data_encoding::BASE64.decode(audio.as_bytes()).map_err(|_| ui("internal"))?;
-    let samples: Vec<f32> = bytes.chunks_exact(2).take(MAX_SAMPLES).map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0).collect();
-    let audio_ms = (samples.len() / 16) as u64;
-    if samples.len() < 16_000 / 4 {
-        return Ok(Transcript { text: String::new(), audio_ms, took_ms: 0 });
+// ------------------------------------------------------------- live dictation
+//
+// The microphone is read by Mizan itself (WASAPI on Windows, through cpal), not by the
+// web page: the page only receives events with the finished text. One audio thread
+// turns the device's sound into 16 kHz mono, finds sentences at pauses and queues
+// them; one long-lived worker thread transcribes them in order.
+
+const FRAME: usize = 1024; // 64 ms at 16 kHz
+const PRE_ROLL: usize = 5;
+const END_SILENCE: usize = 12; // ~770 ms
+const MIN_SPEECH: usize = 6;
+const MAX_FRAMES: usize = 14 * 16_000 / FRAME;
+
+struct Job {
+    samples: Vec<f32>,
+    lang: String,
+}
+
+#[derive(Default)]
+pub struct Live {
+    stop: Option<Arc<AtomicBool>>,
+    jobs: Option<std::sync::mpsc::Sender<Job>>,
+    pending: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+#[derive(Clone, Serialize)]
+struct Work {
+    pending: usize,
+    working: bool,
+}
+
+/// Starts the worker thread once; it keeps the model and transcribes queued sentences.
+fn worker(app: &AppHandle, live: &mut Live) -> std::sync::mpsc::Sender<Job> {
+    if let Some(tx) = &live.jobs {
+        return tx.clone();
     }
-    trace(&app, &format!("sentence received: {audio_ms} ms of audio"));
-    tauri::async_runtime::spawn_blocking(move || {
-        let ctx = load(&app, &app.state::<Dictation>())?;
-        let started = std::time::Instant::now();
-        trace(&app, "transcribe start");
-        let result = transcribe(&ctx, &samples, &lang);
-        let took_ms = started.elapsed().as_millis() as u64;
-        match &result {
-            Ok(t) => trace(&app, &format!("transcribe done in {took_ms} ms, {} chars", t.chars().count())),
-            Err(e) => trace(&app, &format!("transcribe failed: {}", e.code)),
+    let (tx, rx) = std::sync::mpsc::channel::<Job>();
+    let pending = live.pending.clone();
+    let app = app.clone();
+    std::thread::Builder::new().name("mizan-dictation".into()).stack_size(8 << 20).spawn(move || {
+        for job in rx {
+            let left = pending.load(Ordering::SeqCst);
+            let _ = app.emit("dictation-work", Work { pending: left, working: true });
+            let audio_ms = (job.samples.len() / 16) as u64;
+            trace(&app, &format!("sentence: {audio_ms} ms of audio, {left} queued"));
+            let result = load(&app, &app.state::<Dictation>()).and_then(|ctx| {
+                let started = std::time::Instant::now();
+                let text = transcribe(&ctx, &job.samples, &job.lang)?;
+                Ok(Transcript { text, audio_ms, took_ms: started.elapsed().as_millis() as u64 })
+            });
+            let left = pending.fetch_sub(1, Ordering::SeqCst).saturating_sub(1);
+            match result {
+                Ok(t) => {
+                    trace(&app, &format!("done in {} ms, {} chars", t.took_ms, t.text.chars().count()));
+                    let _ = app.emit("dictation-text", t);
+                }
+                Err(e) => {
+                    trace(&app, &format!("failed: {}", e.code));
+                    let _ = app.emit("dictation-error", e);
+                }
+            }
+            let _ = app.emit("dictation-work", Work { pending: left, working: false });
         }
-        Ok(Transcript { text: result?, audio_ms, took_ms })
-    })
-    .await
-    .map_err(|_| ui("internal"))?
+    }).expect("dictation worker thread");
+    live.jobs = Some(tx.clone());
+    tx
+}
+
+/// Turns any sample rate into 16 kHz by averaging (enough for speech).
+struct Downsample {
+    step: f64,
+    pos: f64,
+    acc: f32,
+    n: u32,
+}
+
+impl Downsample {
+    fn new(rate: u32) -> Self {
+        Downsample { step: rate as f64 / 16_000.0, pos: 0.0, acc: 0.0, n: 0 }
+    }
+    fn push(&mut self, input: &[f32], out: &mut Vec<f32>) {
+        for &x in input {
+            self.acc += x;
+            self.n += 1;
+            self.pos += 1.0;
+            if self.pos >= self.step {
+                out.push(self.acc / self.n as f32);
+                self.acc = 0.0;
+                self.n = 0;
+                self.pos -= self.step;
+            }
+        }
+    }
+}
+
+/// Sentence detection: the noise floor follows the quietest frames (falls at once,
+/// rises slowly); speech starts well above it and ends when the level falls back.
+struct Vad {
+    floor: f32,
+    before: std::collections::VecDeque<Vec<f32>>,
+    speech: Option<Vec<Vec<f32>>>,
+    voiced: usize,
+    quiet: usize,
+}
+
+impl Vad {
+    fn new() -> Self {
+        Vad { floor: 0.01, before: Default::default(), speech: None, voiced: 0, quiet: 0 }
+    }
+    /// Takes one frame; returns a finished sentence, if any, and the frame's level.
+    fn push(&mut self, frame: Vec<f32>) -> (Option<Vec<f32>>, f32) {
+        let rms = (frame.iter().map(|x| x * x).sum::<f32>() / frame.len() as f32).sqrt();
+        self.floor = if rms < self.floor { rms } else { self.floor * 1.004 }.max(0.0008);
+        let starts = rms > (self.floor * 3.2).max(0.01);
+        let keeps = rms > (self.floor * 2.0).max(0.006);
+        match &mut self.speech {
+            None => {
+                self.before.push_back(frame);
+                if self.before.len() > PRE_ROLL {
+                    self.before.pop_front();
+                }
+                if starts {
+                    self.speech = Some(self.before.drain(..).collect());
+                    self.voiced = 1;
+                    self.quiet = 0;
+                }
+                (None, rms)
+            }
+            Some(frames) => {
+                frames.push(frame);
+                if keeps { self.voiced += 1; self.quiet = 0; } else { self.quiet += 1; }
+                if self.quiet >= END_SILENCE || frames.len() >= MAX_FRAMES {
+                    (self.finish(), rms)
+                } else {
+                    (None, rms)
+                }
+            }
+        }
+    }
+    fn finish(&mut self) -> Option<Vec<f32>> {
+        let frames = self.speech.take()?;
+        let voiced = std::mem::take(&mut self.voiced);
+        self.quiet = 0;
+        (voiced >= MIN_SPEECH).then(|| frames.concat())
+    }
+}
+
+/// Starts listening to the default microphone; sentences are written as
+/// `dictation-text` events, the level as `dictation-level`, problems as `dictation-error`.
+#[tauri::command]
+pub fn dictation_start(app: AppHandle, state: State<Dictation>, lang: String) -> Result<(), UiError> {
+    if !cpu_supported() {
+        return Err(ui("dictation_cpu"));
+    }
+    let dir = models_dir(&app)?;
+    if !dir.join(selected(&dir).file).is_file() {
+        return Err(ui("model_missing"));
+    }
+    let mut live = state.live.lock().map_err(|_| ui("internal"))?;
+    if live.stop.is_some() {
+        return Ok(());
+    }
+    let jobs = worker(&app, &mut live);
+    let pending = live.pending.clone();
+    let stop = Arc::new(AtomicBool::new(false));
+    live.stop = Some(stop.clone());
+    drop(live);
+    // Load the model now, while the lawyer starts speaking.
+    let warm = app.clone();
+    std::thread::spawn(move || { let _ = load(&warm, &warm.state::<Dictation>()); });
+    let app2 = app.clone();
+    std::thread::Builder::new().name("mizan-microphone".into()).spawn(move || {
+        if let Err(e) = listen(&app2, &stop, &jobs, &pending, &lang) {
+            trace(&app2, &format!("microphone: {}", e.detail.as_deref().unwrap_or(e.code)));
+            let _ = app2.emit("dictation-error", e);
+        }
+        if let Ok(mut live) = app2.state::<Dictation>().live.lock() {
+            live.stop = None;
+        }
+        let _ = app2.emit("dictation-stopped", ());
+    }).map_err(|_| ui("internal"))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn dictation_stop(state: State<Dictation>) -> Result<(), UiError> {
+    if let Some(stop) = state.live.lock().map_err(|_| ui("internal"))?.stop.as_ref() {
+        stop.store(true, Ordering::SeqCst);
+    }
+    Ok(())
+}
+
+fn mic_error(detail: impl std::fmt::Display) -> UiError {
+    UiError { code: "microphone", detail: Some(detail.to_string()) }
+}
+
+fn listen(app: &AppHandle, stop: &AtomicBool, jobs: &std::sync::mpsc::Sender<Job>, pending: &std::sync::atomic::AtomicUsize, lang: &str) -> Result<(), UiError> {
+    use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+    let device = cpal::default_host().default_input_device().ok_or_else(|| mic_error("no input device"))?;
+    let config = device.default_input_config().map_err(mic_error)?;
+    let channels = config.channels().max(1) as usize;
+    let rate = config.sample_rate();
+    trace(app, &format!("microphone {:?}: {rate} Hz, {channels} ch, {:?}", device.description().map(|d| d.to_string()).unwrap_or_default(), config.sample_format()));
+    let (tx, rx) = std::sync::mpsc::channel::<Vec<f32>>();
+    fn mono<T: Copy>(data: &[T], channels: usize, f: impl Fn(T) -> f32) -> Vec<f32> {
+        data.chunks(channels).map(|c| c.iter().map(|&x| f(x)).sum::<f32>() / c.len() as f32).collect()
+    }
+    let err_app = app.clone();
+    let on_err = move |e: cpal::Error| trace(&err_app, &format!("stream error: {e}"));
+    let stream_config: cpal::StreamConfig = config.clone().into();
+    let stream = match config.sample_format() {
+        cpal::SampleFormat::F32 => { let tx = tx.clone(); device.build_input_stream(stream_config, move |d: &[f32], _: &_| { let _ = tx.send(mono(d, channels, |x| x)); }, on_err, None) }
+        cpal::SampleFormat::I16 => { let tx = tx.clone(); device.build_input_stream(stream_config, move |d: &[i16], _: &_| { let _ = tx.send(mono(d, channels, |x| x as f32 / 32768.0)); }, on_err, None) }
+        cpal::SampleFormat::I32 => { let tx = tx.clone(); device.build_input_stream(stream_config, move |d: &[i32], _: &_| { let _ = tx.send(mono(d, channels, |x| x as f32 / 2_147_483_648.0)); }, on_err, None) }
+        cpal::SampleFormat::U16 => { let tx = tx.clone(); device.build_input_stream(stream_config, move |d: &[u16], _: &_| { let _ = tx.send(mono(d, channels, |x| (x as f32 - 32768.0) / 32768.0)); }, on_err, None) }
+        other => return Err(mic_error(format!("sample format {other:?}"))),
+    }
+    .map_err(mic_error)?;
+    stream.play().map_err(mic_error)?;
+    let _ = app.emit("dictation-listening", ());
+    let mut down = Downsample::new(rate);
+    let mut vad = Vad::new();
+    let mut buf: Vec<f32> = Vec::new();
+    let mut frames = 0usize;
+    let send = |samples: Vec<f32>| {
+        pending.fetch_add(1, Ordering::SeqCst);
+        let _ = jobs.send(Job { samples, lang: lang.to_string() });
+    };
+    while !stop.load(Ordering::SeqCst) {
+        let Ok(chunk) = rx.recv_timeout(std::time::Duration::from_millis(200)) else { continue };
+        down.push(&chunk, &mut buf);
+        while buf.len() >= FRAME {
+            let frame: Vec<f32> = buf.drain(..FRAME).collect();
+            let (sentence, level) = vad.push(frame);
+            frames += 1;
+            if frames % 3 == 0 {
+                let _ = app.emit("dictation-level", (level * 12.0).min(1.0));
+            }
+            if let Some(samples) = sentence {
+                send(samples);
+            }
+        }
+    }
+    drop(stream);
+    if let Some(samples) = vad.finish() {
+        send(samples);
+    }
+    Ok(())
 }
 
 fn transcribe(ctx: &WhisperContext, samples: &[f32], lang: &str) -> Result<String, UiError> {
@@ -408,6 +631,61 @@ mod tests {
         let t = std::time::Instant::now();
         let text = std::thread::spawn(move || super::transcribe(&ctx, &samples, &lang).map(|t| (t, samples.len()))).join().unwrap().unwrap();
         println!("{:.1}s audio in {:.1}s: {}", text.1 as f32 / 16000.0, t.elapsed().as_secs_f32(), text.0);
+    }
+
+    /// 48 kHz audio in, sentences out: the same path as the microphone, minus the device.
+    fn sentences(samples_48k: &[f32]) -> Vec<Vec<f32>> {
+        let mut down = super::Downsample::new(48_000);
+        let mut vad = super::Vad::new();
+        let mut buf = Vec::new();
+        let mut out = Vec::new();
+        for chunk in samples_48k.chunks(480) {
+            down.push(chunk, &mut buf);
+            while buf.len() >= super::FRAME {
+                let frame: Vec<f32> = buf.drain(..super::FRAME).collect();
+                if let (Some(s), _) = vad.push(frame) { out.push(s); }
+            }
+        }
+        out.extend(vad.finish());
+        out
+    }
+
+    #[test]
+    fn speech_is_cut_into_sentences_at_pauses() {
+        // Two bursts of "speech" (a tone with noise) separated by silence, over room noise.
+        let mut x: Vec<f32> = Vec::new();
+        let noise = |i: usize| ((i * 7919 % 1000) as f32 / 1000.0 - 0.5) * 0.004;
+        let tone = |i: usize| (i as f32 * 0.05).sin() * 0.2;
+        for i in 0..48_000 { x.push(noise(i)); }                 // 1 s quiet
+        for i in 0..96_000 { x.push(tone(i) + noise(i)); }       // 2 s speech
+        for i in 0..72_000 { x.push(noise(i)); }                 // 1.5 s pause
+        for i in 0..48_000 { x.push(tone(i) + noise(i)); }       // 1 s speech
+        for i in 0..48_000 { x.push(noise(i)); }                 // 1 s quiet
+        let s = sentences(&x);
+        assert_eq!(s.len(), 2, "two sentences");
+        let secs: Vec<f32> = s.iter().map(|v| v.len() as f32 / 16_000.0).collect();
+        assert!(secs[0] > 2.0 && secs[0] < 3.5 && secs[1] > 1.0 && secs[1] < 2.5, "{secs:?}");
+        // Long speech without a pause is cut at the limit instead of growing forever.
+        let long: Vec<f32> = (0..48_000 * 40).map(|i| tone(i) + noise(i)).collect();
+        assert!(sentences(&long).iter().all(|v| v.len() <= super::MAX_FRAMES * super::FRAME));
+    }
+
+    /// MIZAN_WAV48=speech-48k.wav [MIZAN_MODEL=model.bin] cargo test -p cabinet-app --lib -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn a_recording_goes_through_the_live_path() {
+        let Ok(wav) = std::env::var("MIZAN_WAV48") else { return };
+        let bytes = std::fs::read(wav).unwrap();
+        let x: Vec<f32> = bytes[44..].chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0).collect();
+        let s = sentences(&x);
+        println!("{} sentences: {:?} s", s.len(), s.iter().map(|v| v.len() as f32 / 16_000.0).collect::<Vec<_>>());
+        if let Ok(model) = std::env::var("MIZAN_MODEL") {
+            let ctx = whisper_rs::WhisperContext::new_with_params(&model, Default::default()).unwrap();
+            for (i, v) in s.iter().enumerate() {
+                let lang = if i == 0 { "ar" } else { "fr" };
+                println!("{i}: {}", super::transcribe(&ctx, v, lang).unwrap());
+            }
+        }
     }
 
     #[test]

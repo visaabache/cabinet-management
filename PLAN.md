@@ -226,6 +226,9 @@ shell, CI, Windows installer.
       Arabic or French by the draft's language; «سطر جديد» / «à la ligne» starts a
       paragraph). The model (550 MB) is downloaded once from Mizan's releases and
       checked by SHA-256; audio is never written to disk. Needs an AVX2 processor.
+      Since 0.6 the microphone is read by the app itself (cpal/WASAPI) and sentences are
+      transcribed by one long-lived worker thread; the page only receives the text
+      (the earlier page-side capture stalled on a lawyer's laptop).
       A fast model (small, 181 MB, 3-4x faster) for slower computers; the time each
       sentence took is shown, and Mizan suggests the fast model when dictation lags.
 - [x] Text from a photo or a PDF, handwriting included (decided 2026-11-30: Google,

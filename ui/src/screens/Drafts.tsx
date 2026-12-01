@@ -465,7 +465,6 @@ export function DraftEditor({ id, onClose }: { id: string; onClose: () => void }
       const st = await refreshModel();
       if (!st.supported) { setNote({ text: errorTextRef.current({ code: "dictation_cpu", detail: null }), tone: "err" }); return; }
       if (st.state !== "ready") { setAskModel(true); return; }
-      void invoke("dictation_prepare").catch((err) => setNote({ text: errorTextRef.current(asUiError(err)), tone: "err" }));
       await dict.start();
     } catch (err) { setNote({ text: errorTextRef.current(asUiError(err)), tone: "err" }); }
   }
@@ -483,7 +482,6 @@ export function DraftEditor({ id, onClose }: { id: string; onClose: () => void }
       }
       setAskModel(false);
       await refreshModel();
-      void invoke("dictation_prepare").catch(() => {});
       await dict.start();
     } catch (err) {
       await refreshModel().catch(() => {});
