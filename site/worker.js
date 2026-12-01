@@ -99,8 +99,10 @@ export function splitTranscript(text) {
     .map((page) => page.split(/\n\s*\n/).map((p) => p.replace(/\s*\n\s*/g, " ").trim()).filter(Boolean));
 }
 
-async function gemini(env, mime, data) {
-  const model = env.GEMINI_MODEL || "gemini-flash-latest";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** One call to one model; throws VisionError with Google's status and message. */
+async function geminiCall(env, model, mime, data) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const body = JSON.stringify({
     contents: [{ role: "user", parts: [{ inline_data: { mime_type: mime, data } }, { text: GEMINI_PROMPT }] }],
@@ -117,7 +119,29 @@ async function gemini(env, mime, data) {
   if (!r.ok || out.error) throw new VisionError(r.status, out.error?.message ?? `HTTP ${r.status}`);
   const text = (out.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
   if (!text.trim()) throw new VisionError(200, out.candidates?.[0]?.finishReason ?? "empty answer");
-  return splitTranscript(text);
+  return text;
+}
+
+/**
+ * Pages of paragraphs. When a model is busy (503), rate-limited (429) or missing (404),
+ * the next model is tried, then the list again after a pause: free models are often
+ * overloaded for a few seconds at a time.
+ */
+async function gemini(env, mime, data, wait = sleep) {
+  const models = [...new Set([env.GEMINI_MODEL, "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash"].filter(Boolean))];
+  let last;
+  for (let round = 0; round < 3; round++) {
+    for (const model of models) {
+      try {
+        return splitTranscript(await geminiCall(env, model, mime, data));
+      } catch (e) {
+        last = e;
+        if (![404, 429, 500, 503].includes(e.status)) throw e;
+      }
+    }
+    await wait(2000 * (round + 1));
+  }
+  throw last;
 }
 
 async function ocr(request, env) {
@@ -133,7 +157,7 @@ async function ocr(request, env) {
   if (provider === "gemini") {
     if (!/^(image\/(jpeg|png|webp|gif|bmp|tiff)|application\/pdf)$/.test(mime)) return json(415, { error: "type" });
     try {
-      return json(200, { pages: await gemini(env, mime, data), provider });
+      return json(200, { pages: await gemini(env, mime, data, env.__wait), provider });
     } catch (e) {
       return json(502, { error: "gemini", status: e.status ?? 0, message: String(e.message ?? e).slice(0, 300) });
     }
