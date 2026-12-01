@@ -57,27 +57,29 @@ export function Shell({ onLock }: { onLock: () => void }) {
 
   const navItem = (key: string, label: string, opts: { active?: boolean; onClick?: () => void }) => (
     <button key={key} type="button" onClick={opts.onClick} aria-current={opts.active ? "page" : undefined}
-      className={`group relative flex w-full items-center gap-3 rounded-md px-3 py-[9px] text-start text-[14.5px] transition-colors
-        ${opts.active ? "bg-white/[0.06] font-semibold text-white" : "text-[#b9c1cc] hover:bg-white/[0.03] hover:text-white"}`}>
-      {opts.active && <span className="absolute inset-y-2 start-0 w-[2px] rounded-full bg-brass-2" />}
-      <span className={opts.active ? "text-brass-2" : "text-[#7f8a97] group-hover:text-[#b9c1cc]"}><Icon name={key} className="h-[17px] w-[17px]" /></span>
+      className={`group relative flex w-full items-center gap-3 rounded-xl px-3 py-[9px] text-start text-[14.5px] transition-all
+        ${opts.active ? "nav-active font-semibold text-white" : "text-[#aeb8c6] hover:bg-white/[0.05] hover:text-white"}`}>
+      {opts.active && <span className="absolute inset-y-2 start-0 w-[3px] rounded-full bg-gradient-to-b from-brass-2 to-brass" />}
+      <span className={`grid h-7 w-7 place-items-center rounded-lg transition-colors ${opts.active ? "bg-brass/20 text-brass-2" : "text-[#7e8a9b] group-hover:text-brass-2"}`}><Icon name={key} className="h-[17px] w-[17px]" /></span>
       <span className="flex-1">{label}</span>
     </button>
   );
-  const group = (title: string) => <p className="mt-6 mb-1.5 px-3 text-[11.5px] font-semibold tracking-[0.06em] text-[#6f7a87]">{title}</p>;
+  const group = (title: string) => <p className="mt-6 mb-2 flex items-center gap-2 px-3 text-[11px] font-semibold tracking-[0.12em] text-brass-2/70"><span className="h-px w-3 bg-brass-2/40" />{title}</p>;
   const initials = userName.replace(/^ذ\.\s*/, "").split(/\s+/).map((w) => w[0]).slice(0, 2).join("");
 
   return (
     <div className="grid h-full grid-cols-[248px_1fr]">
-      <aside className="flex h-full flex-col bg-navy px-3 pt-6 pb-4 text-[#b9c1cc]">
-        <div className="flex items-start gap-3 px-3 pb-2 text-white">
-          <img src={firm.logo ?? "/mizan-mark.svg"} alt="" className="mt-0.5 h-9 w-9 flex-none rounded-md object-contain" />
+      <aside className="sidebar relative flex h-full flex-col overflow-hidden px-3 pt-6 pb-4 text-[#b9c1cc]">
+        <div className="relative flex items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.03] px-3 py-3 text-white">
+          <span className="grid h-11 w-11 flex-none place-items-center rounded-xl border border-brass/40 bg-gradient-to-b from-[#1c3656] to-[#0f2238] shadow-[0_4px_14px_-6px_rgba(0,0,0,.6)]">
+            <img src={firm.logo ?? "/mizan-mark.svg"} alt="" className="h-8 w-8 rounded-md object-contain" />
+          </span>
           <div className="min-w-0">
             <b className="display line-clamp-2 block text-[17px] leading-snug" title={firm.name}>{firm.name || t.app_name}</b>
             <small className="text-[12px] tracking-[0.04em] text-brass-2">{firm.name ? t.app_name : t.app_sub}</small>
           </div>
         </div>
-        <nav className="flex flex-col gap-px">
+        <nav className="relative mt-2 flex flex-col gap-0.5">
           {group(sideWords[lang].work)}
           {navItem("dashboard", t.nav_dashboard, { active: page === "dashboard", onClick: () => go("dashboard") })}
           {navItem("clients", t.nav_clients, { active: page === "clients", onClick: () => go("clients") })}
@@ -91,10 +93,10 @@ export function Shell({ onLock }: { onLock: () => void }) {
           {navItem("activity", t.audit_title, { active: page === "activity", onClick: () => go("activity") })}
           {navItem("settings", t.nav_settings, { active: page === "settings", onClick: () => go("settings") })}
         </nav>
-        <div className="mt-auto border-t border-white/[0.08] pt-4">
+        <div className="relative mt-auto rounded-2xl border border-white/[0.06] bg-white/[0.03] p-2 pt-3">
           {userName && (
             <div className="mb-2 flex items-center gap-3 px-3">
-              <span className="grid h-8 w-8 flex-none place-items-center rounded-full border border-brass-2/40 text-[12.5px] font-semibold text-brass-2">{initials}</span>
+              <span className="grid h-9 w-9 flex-none place-items-center rounded-full bg-gradient-to-b from-brass-2 to-brass text-[13px] font-bold text-navy shadow-[0_0_0_3px_rgba(216,187,121,.15)]">{initials}</span>
               <span className="min-w-0"><b className="block truncate text-[14px] font-semibold text-white">{userName}</b><small className="text-[11.5px] text-[#7f8a97]">{t.signed_in_as}</small></span>
             </div>
           )}
@@ -169,7 +171,8 @@ function LicenseBanner({ status, onOpen }: { status: LicenseStatus; onOpen: () =
   const show = urgent || status.state === "grace" || (status.state === "trial" && status.days_left <= 7);
   if (!show) return null;
   return (
-    <div role="status" className={`flex items-center gap-3 px-8 py-2.5 text-sm font-medium ${urgent ? "bg-oxblood-soft text-oxblood" : "bg-brass-soft text-[#7a5a2a]"}`}>
+    <div role="status" className={`notice ${urgent ? "border-oxblood/20 bg-oxblood-soft text-oxblood" : "border-brass/30 bg-brass-soft text-brass-3"}`}>
+      <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] flex-none" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 3l9 16H3z" /><path d="M12 10v4M12 17v.5" /></svg>
       <span className="flex-1">{licenseText(t, status)}</span>
       <button type="button" className="btn-outline h-8 text-sm" onClick={onOpen}>{t.lic_renew}</button>
     </div>

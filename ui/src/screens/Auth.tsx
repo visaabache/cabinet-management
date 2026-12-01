@@ -23,16 +23,17 @@ export function AuthLayout({ title, intro, children }: { title: string; intro: s
           {children}
         </div>
       </main>
-      <aside className="relative hidden overflow-hidden bg-navy text-white lg:flex lg:flex-col lg:justify-between lg:px-14 lg:py-12">
+      <aside className="hero relative hidden overflow-hidden text-white lg:flex lg:flex-col lg:justify-between lg:px-14 lg:py-12">
         {/* Hairline frame, like the border of an official document. */}
-        <div className="pointer-events-none absolute inset-6 rounded-sm border border-brass-2/25" />
+        <div className="pointer-events-none absolute inset-6 rounded-2xl border border-brass-2/25" />
+        <div className="pointer-events-none absolute inset-[30px] rounded-xl border border-brass-2/10" />
         <div className="relative flex items-center gap-3">
-          <img src="/mizan-mark.svg" alt="" className="h-11 w-11" />
+          <span className="grid h-12 w-12 place-items-center rounded-xl border border-brass/40 bg-white/[0.04]"><img src="/mizan-mark.svg" alt="" className="h-9 w-9" /></span>
           <span className="text-[13px] tracking-[0.08em] text-brass-2">{t.app_sub}</span>
         </div>
         <div className="relative">
           <p className="display text-[88px] leading-none text-white">{lang === "ar" ? "ميزان" : "Mizan"}</p>
-          <div className="my-7 h-px w-24 bg-brass-2/60" />
+          <div className="my-7 flex items-center gap-2"><span className="h-px w-16 bg-gradient-to-l from-brass-2 to-transparent" /><span className="h-1.5 w-1.5 rotate-45 bg-brass-2" /><span className="h-px w-16 bg-gradient-to-r from-brass-2 to-transparent" /></div>
           <p className="display text-[26px] text-brass-2" lang="ar" dir="rtl">العدل أساس الملك</p>
         </div>
         <p className="relative max-w-sm text-[13.5px] leading-relaxed text-[#9aa5b1]">{authWords[lang].footer}</p>

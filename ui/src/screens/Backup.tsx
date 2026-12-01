@@ -96,7 +96,8 @@ export function BackupBanner({ settings, onOpen }: { settings: BackupSettings | 
   if (settings.dir && !stale) return null;
   const text = !settings.dir ? w.banner_none : settings.last_at ? fill(w.banner_old, { d: when(settings.last_at, lang) }) : w.banner_none;
   return (
-    <div role="status" className="flex items-center gap-3 bg-oxblood-soft px-8 py-2.5 text-sm font-medium text-oxblood">
+    <div role="status" className="notice border-oxblood/20 bg-oxblood-soft text-oxblood">
+      <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] flex-none" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 3l9 16H3z" /><path d="M12 10v4M12 17v.5" /></svg>
       <span className="flex-1">{text}</span>
       <button type="button" className="btn-outline h-8 text-sm" onClick={onOpen}>{w.banner_btn}</button>
     </div>

@@ -14,13 +14,16 @@ import { dateText } from "../format";
 
 export function PageHeader({ title, sub, action, eyebrow }: { title: string; sub?: string; action?: ReactNode; eyebrow?: ReactNode }) {
   return (
-    <header className="flex items-end gap-6 px-10 pt-9 pb-6">
-      <div className="min-w-0 flex-1">
-        {eyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
-        <h1 className="display text-[34px] text-navy">{title}</h1>
-        {sub && <p className="mt-1.5 max-w-2xl text-[14.5px] leading-relaxed text-muted">{sub}</p>}
+    <header className="px-10 pt-9 pb-7">
+      <div className="flex items-end gap-6">
+        <div className="min-w-0 flex-1">
+          {eyebrow && <p className="mb-1.5 text-[12.5px] font-semibold tracking-[0.02em] text-brass-3">{eyebrow}</p>}
+          <h1 className="display text-[36px] leading-tight text-navy">{title}</h1>
+          {sub && <p className="mt-1.5 max-w-2xl text-[14.5px] leading-relaxed text-muted">{sub}</p>}
+        </div>
+        {action && <div className="flex flex-none items-center gap-2 pb-1">{action}</div>}
       </div>
-      {action && <div className="flex flex-none items-center gap-2 pb-1">{action}</div>}
+      <div className="mt-6 h-px bg-gradient-to-l from-brass/50 via-line to-transparent rtl:bg-gradient-to-l ltr:bg-gradient-to-r" />
     </header>
   );
 }
@@ -69,11 +72,15 @@ export function Empty({ text }: { text: string }) {
 
 /** A status: a small coloured dot and a word, not a pill. */
 export function Badge({ children, tone = "slate" }: { children: ReactNode; tone?: "slate" | "green" | "brass" | "red" }) {
-  const tones = { slate: ["bg-[#a8a194]", "text-muted"], green: ["bg-olive", "text-olive"], brass: ["bg-brass", "text-[#7d6131]"], red: ["bg-oxblood", "text-oxblood"] };
-  const [dot, text] = tones[tone];
+  const tones = {
+    slate: "bg-[#eef0f3] text-ink-soft [--dot:#8a94a3]",
+    green: "bg-olive-soft text-olive [--dot:var(--color-olive)]",
+    brass: "bg-brass-soft text-brass-3 [--dot:var(--color-brass)]",
+    red: "bg-oxblood-soft text-oxblood [--dot:var(--color-oxblood)]",
+  };
   return (
-    <span className={`inline-flex flex-none items-center gap-1.5 text-[12.5px] font-semibold whitespace-nowrap ${text}`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />{children}
+    <span className={`inline-flex flex-none items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12.5px] font-semibold whitespace-nowrap ${tones[tone]}`}>
+      <span className="h-1.5 w-1.5 rounded-full bg-[var(--dot)]" />{children}
     </span>
   );
 }

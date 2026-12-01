@@ -7,68 +7,129 @@
 @import "@fontsource/amiri/700.css";
 
 /*
- * Mizan's look: a lawyer's ledger. Warm paper, black ink, one brass accent used
- * sparingly, hairline rules instead of shadows, and a classic Naskh serif (Amiri) for
- * titles and figures, the face of Moroccan legal documents. Body text in Plex Arabic.
+ * Mizan's look: a chambers interior. Deep midnight blue and burnished gold, as in the
+ * Mizan emblem; white sheets with soft depth on a warm stone page; Amiri, the Naskh
+ * of Moroccan legal documents, for titles and figures; Plex Arabic for reading.
  */
 @theme {
   --font-sans: "IBM Plex Sans Arabic", system-ui, sans-serif;
   --font-serif: "Amiri", "Times New Roman", serif;
-  --color-navy: #111a24;        /* ink: sidebar, primary buttons, titles */
-  --color-navy-2: #1b2734;
-  --color-ink-soft: #3b4652;
-  --color-brass: #a88449;       /* the one accent */
-  --color-brass-2: #cdb183;
-  --color-brass-soft: #f3ecdf;
-  --color-paper: #f6f3ec;       /* page */
-  --color-sheet: #fffdf9;       /* surfaces on the page */
-  --color-line: #e7e1d4;        /* hairlines */
-  --color-line-strong: #d3cab7;
-  --color-muted: #7b7568;
-  --color-oxblood: #8e2f2a;     /* overdue, conflicts, refusals */
-  --color-oxblood-soft: #f6e9e5;
-  --color-olive: #4a6b45;       /* done, synced, healthy */
-  --color-olive-soft: #e9efe4;
+  --color-navy: #0e1f33;        /* midnight: sidebar, primary actions, titles */
+  --color-navy-2: #17304d;
+  --color-navy-3: #24476d;
+  --color-ink-soft: #3c4a5d;
+  --color-brass: #b38b3b;       /* burnished gold, the accent */
+  --color-brass-2: #d8bb79;
+  --color-brass-3: #8c6a26;
+  --color-brass-soft: #f7f0e0;
+  --color-paper: #f2f1ed;       /* the page */
+  --color-sheet: #ffffff;       /* sheets on the page */
+  --color-line: #e5e1d7;
+  --color-line-strong: #d0c9b8;
+  --color-muted: #6f7885;
+  --color-oxblood: #a3302a;     /* overdue, conflicts, refusals */
+  --color-oxblood-soft: #fbeceb;
+  --color-olive: #24734f;       /* done, synced, healthy */
+  --color-olive-soft: #e5f3eb;
 }
 
 html, body, #root { height: 100%; }
 body {
   @apply bg-paper text-navy antialiased;
+  background-image: radial-gradient(1200px 500px at 100% -10%, rgb(179 139 59 / 0.07), transparent 60%), radial-gradient(900px 400px at 0% 0%, rgb(14 31 51 / 0.04), transparent 60%);
+  background-attachment: fixed;
   font-family: var(--font-sans);
   font-feature-settings: "kern", "liga";
 }
 ::selection { background: color-mix(in srgb, var(--color-brass) 28%, transparent); }
 
-@utility btn { @apply inline-flex h-9 items-center justify-center gap-2 rounded-md px-3.5 text-[14px] font-semibold tracking-[0.005em] transition-colors disabled:cursor-default disabled:opacity-50; }
+@utility btn { @apply inline-flex h-9 items-center justify-center gap-2 rounded-lg px-4 text-[14px] font-semibold tracking-[0.005em] transition-all duration-150 disabled:cursor-default disabled:opacity-50; }
 @utility display { font-family: var(--font-serif); font-weight: 700; letter-spacing: 0; line-height: 1.25; }
 @utility figure { font-family: var(--font-serif); font-weight: 700; font-variant-numeric: lining-nums tabular-nums; line-height: 1; }
 
 @layer components {
   .field {
-    @apply w-full rounded-md border border-line-strong bg-white px-3 py-2 text-[15px] outline-none transition-colors placeholder:text-[#a49d8f];
+    @apply w-full rounded-lg border border-line-strong bg-white px-3.5 py-2 text-[15px] outline-none transition-all placeholder:text-[#a2a8b1];
+    box-shadow: 0 1px 1px rgb(14 31 51 / 0.03) inset;
   }
-  .field:hover { @apply border-[#bfb49d]; }
-  .field:focus { @apply border-navy ring-2 ring-brass/25; }
-  .btn-primary { @apply btn bg-navy text-white hover:bg-navy-2; }
-  .btn-dark { @apply btn bg-navy text-white hover:bg-navy-2; }
-  .btn-outline { @apply btn border border-line-strong bg-sheet text-navy hover:border-navy/40 hover:bg-white; }
+  .field:hover { @apply border-[#b9b2a0]; }
+  .field:focus { @apply border-brass ring-4 ring-brass/15; }
+  .btn-primary {
+    @apply btn text-white;
+    background: linear-gradient(180deg, var(--color-navy-2), var(--color-navy));
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.08) inset, 0 1px 2px rgb(14 31 51 / 0.25), 0 4px 12px -4px rgb(14 31 51 / 0.35);
+  }
+  .btn-primary:hover:not(:disabled) { background: linear-gradient(180deg, var(--color-navy-3), var(--color-navy-2)); }
+  .btn-dark {
+    @apply btn text-white;
+    background: linear-gradient(180deg, var(--color-navy-2), var(--color-navy));
+  }
+  .btn-gold {
+    @apply btn text-navy;
+    background: linear-gradient(180deg, #e2c587, var(--color-brass));
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.35) inset, 0 1px 2px rgb(140 106 38 / 0.35), 0 4px 12px -4px rgb(140 106 38 / 0.45);
+  }
+  .btn-gold:hover:not(:disabled) { filter: brightness(1.05); }
+  .btn-outline {
+    @apply btn border border-line-strong bg-white text-navy hover:border-brass/60 hover:text-navy;
+    box-shadow: 0 1px 2px rgb(14 31 51 / 0.05);
+  }
   .btn-ghost { @apply btn text-ink-soft hover:bg-navy/[0.05] hover:text-navy; }
 
-  /* A sheet on the page: hairline, no drop shadow. */
-  .card { @apply rounded-lg border border-line bg-sheet p-6; }
+  /* A sheet on the page: white, rounded, with soft depth. */
+  .card {
+    @apply rounded-2xl border border-line/80 bg-sheet p-6;
+    box-shadow: 0 1px 2px rgb(14 31 51 / 0.04), 0 10px 30px -16px rgb(14 31 51 / 0.16);
+  }
+  .card table thead tr { background: #faf8f3; }
+  .card table thead th:first-child { border-start-start-radius: 1rem; }
+  .card table thead th:last-child { border-start-end-radius: 1rem; }
+  .card table tbody tr { transition: background-color .12s; }
+  .card table tbody tr:hover { background: #fbf7ec; }
   /* Small heading above a group of fields or a section. */
   .eyebrow { @apply text-[12.5px] font-semibold tracking-[0.02em] text-muted; }
   .label { @apply mb-1.5 block text-[13.5px] font-semibold text-ink-soft; }
   .hint { @apply mt-1.5 text-[13px] leading-relaxed text-muted; }
-  .error { @apply rounded-md border border-oxblood/25 bg-oxblood-soft px-3 py-2 text-sm text-oxblood; }
-  /* Section title inside a sheet. */
-  .sheet-title { @apply display text-[21px] text-navy; }
+  .error { @apply rounded-lg border border-oxblood/20 bg-oxblood-soft px-3.5 py-2.5 text-sm text-oxblood; }
+  /* Section title inside a sheet, with a short gold rule before it. */
+  .sheet-title { @apply display flex items-center gap-2.5 text-[21px] text-navy; }
+  .sheet-title::before { content: ""; width: 4px; height: 0.95em; border-radius: 2px; background: linear-gradient(180deg, var(--color-brass-2), var(--color-brass)); flex: none; }
+  /* A notice across the top of the page (backup, licence). */
+  .notice { @apply mx-10 mt-5 flex items-center gap-3 rounded-xl border px-4 py-2.5 text-[13.5px] font-medium; }
 }
+
+/* The sidebar: midnight blue with a faint gold glow and the scales watermark. */
+.sidebar {
+  background:
+    radial-gradient(420px 260px at 100% 0%, rgb(179 139 59 / 0.16), transparent 70%),
+    linear-gradient(180deg, #0c1b2e 0%, #11263f 55%, #0b192b 100%);
+  box-shadow: inset -1px 0 0 rgb(255 255 255 / 0.04);
+}
+.sidebar::after {
+  content: ""; position: absolute; inset: auto -40px 90px auto; width: 240px; height: 240px; pointer-events: none;
+  background: url("/mizan-mark.svg") center / contain no-repeat; opacity: 0.035; filter: grayscale(1) brightness(3);
+}
+.nav-active { background: linear-gradient(90deg, rgb(179 139 59 / 0.0), rgb(179 139 59 / 0.16)); box-shadow: inset 0 0 0 1px rgb(216 187 121 / 0.14); }
+[dir="ltr"] .nav-active { background: linear-gradient(270deg, rgb(179 139 59 / 0.0), rgb(179 139 59 / 0.16)); }
+
+/* The welcome banner on the home page. */
+.hero {
+  background:
+    radial-gradient(600px 300px at 0% 120%, rgb(179 139 59 / 0.28), transparent 70%),
+    radial-gradient(500px 260px at 100% -40%, rgb(70 120 180 / 0.25), transparent 70%),
+    linear-gradient(135deg, #0d1d31 0%, #16304f 60%, #0f2440 100%);
+  box-shadow: 0 20px 40px -24px rgb(14 31 51 / 0.65);
+}
+.hero::after {
+  content: ""; position: absolute; inset: -30px 24px auto auto; width: 220px; height: 220px; pointer-events: none;
+  background: url("/mizan-mark.svg") center / contain no-repeat; opacity: 0.08;
+}
+[dir="rtl"] .hero::after { inset: -30px auto auto 24px; }
 
 /* Dates and numbers inside right-to-left text keep their own direction. */
 .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
 
-input[type="checkbox"], input[type="radio"] { accent-color: var(--color-navy); }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brass); }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
