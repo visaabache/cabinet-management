@@ -195,6 +195,20 @@ shell, CI, Windows installer.
 - [ ] Per-table checksums and full resync on mismatch.
 - [ ] Money and audit rows never auto-resolved (money tables arrive with M3).
 
+### M3. Money (asked for by the firm, 2026-12-02)
+- [x] Per matter: agreed fees (free amounts, several lines), payments with date and
+      method, court expenses (petition, service, expert, bailiff, copies, stamps,
+      travel, translation...) marked as recoverable from the client or not; balance =
+      fees + recoverable expenses - payments (negative = advance). Integer centimes;
+      one row per payment or expense, so offline computers never overwrite each other.
+- [x] Office expenses (rent, water and electricity, secretary, supplies, phone and
+      internet, taxes, bar dues, maintenance...) and a finance page: received, office
+      expenses, net and court expenses for a period, by kind, and what each client
+      still owes with the lawyer in charge.
+- [x] Lawyer in charge chosen from the office's names, shown in the matters list;
+      a reminder to answer a memorandum (a deadline on the agenda and home page).
+- [ ] Receipts and invoices (needs the firm's VAT and invoice details).
+
 ### M10. Administration
 - [ ] RBAC checked locally and on the server; device list, revoke, remote wipe.
 - [x] Automatic encrypted backups (USB, second disk or a synced folder): one

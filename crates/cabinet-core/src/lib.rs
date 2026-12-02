@@ -12,6 +12,7 @@ pub mod entities;
 pub mod error;
 pub mod hlc;
 pub mod license;
+pub mod money;
 pub mod net;
 pub mod normalize;
 pub mod server;

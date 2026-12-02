@@ -8,11 +8,12 @@ import { Calendar } from "./Calendar";
 import { Conflicts } from "./Conflicts";
 import { DocumentsPage } from "./Documents";
 import { DraftEditor, DraftNav, DraftsPage } from "./Drafts";
+import { FinancePage } from "./Money";
 import { OfficeCard, SyncIndicator, useBackgroundSync, useOfficeStatus, type OfficeStatus } from "./Office";
 import { AllTasks, Clients, Matters, PageHeader } from "./Records";
 import { Dashboard } from "./Dashboard";
 
-type Page = "dashboard" | "clients" | "matters" | "calendar" | "drafts" | "documents" | "conflicts" | "tasks" | "activity" | "settings";
+type Page = "dashboard" | "clients" | "matters" | "calendar" | "drafts" | "documents" | "finance" | "conflicts" | "tasks" | "activity" | "settings";
 
 const icons: Record<string, ReactNode> = {
   dashboard: <path d="M3 12l9-8 9 8M5 10v10h14V10" />,
@@ -24,6 +25,7 @@ const icons: Record<string, ReactNode> = {
   documents: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></>,
   tasks: <><path d="M9 6h11M9 12h11M9 18h11" /><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" /></>,
   activity: <><path d="M12 8v4l3 2" /><circle cx="12" cy="12" r="9" /></>,
+  finance: <><path d="M12 3v18M17 7.5C17 5.6 14.8 4.5 12 4.5S7 5.6 7 7.5 9.2 10.3 12 11s5 1.9 5 4-2.2 3.5-5 3.5-5-1.1-5-3" /></>,
   billing: <><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10h18M7 15h4" /></>,
   settings: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>,
   lock: <><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></>,
@@ -90,6 +92,7 @@ export function Shell({ onLock }: { onLock: () => void }) {
           {navItem("tasks", t.nav_tasks, { active: page === "tasks", onClick: () => go("tasks") })}
           {navItem("conflicts", t.nav_conflicts, { active: page === "conflicts", onClick: () => go("conflicts") })}
           {group(sideWords[lang].office)}
+          {navItem("finance", t.nav_finance, { active: page === "finance", onClick: () => go("finance") })}
           {navItem("activity", t.audit_title, { active: page === "activity", onClick: () => go("activity") })}
           {navItem("settings", t.nav_settings, { active: page === "settings", onClick: () => go("settings") })}
         </nav>
@@ -124,6 +127,7 @@ export function Shell({ onLock }: { onLock: () => void }) {
         {page === "activity" && <ActivityLog />}
         {page === "settings" && <Settings firm={firm} onFirmChange={setFirm} license={license} onLicense={setLicense} onBackupChange={reloadBackup} office={office} reloadOffice={reloadOffice} />}
         {page === "drafts" && <DraftsPage />}
+        {page === "finance" && <FinancePage openMatter={openMatter} />}
         </>}
         </DraftNav.Provider>
       </main>

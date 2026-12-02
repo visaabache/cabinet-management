@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 export type Rec = Record<string, unknown> & { id: string; updated_hlc: string };
 export type FieldKind =
   | { type: "text"; max: number } | { type: "long_text" } | { type: "json"; max: number } | { type: "int"; min: number; max: number }
-  | { type: "bool" } | { type: "date" } | { type: "choice"; options: string[] } | { type: "ref"; entity: string };
+  | { type: "money"; max: number } | { type: "bool" } | { type: "date" } | { type: "choice"; options: string[] } | { type: "ref"; entity: string };
 export type Field = FieldKind & { name: string; required: boolean; default?: string };
 export interface Entity { name: string; fields: Field[] }
 export interface ListQuery { search?: string; filter?: [string, unknown]; limit?: number }

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { asUiError } from "../api";
+import { api, asUiError } from "../api";
 import { useI18n } from "../App";
 import { contactName, records, useSchema, type Field, type Rec } from "../data";
 import { choiceLabel, fieldLabel, validationText } from "../labels";
@@ -27,6 +27,8 @@ function initialValues(fields: Field[], record: Rec | null | undefined, initial:
   for (const f of fields) {
     if (record) v[f.name] = record[f.name] ?? (f.type === "bool" ? false : "");
     else v[f.name] = initial[f.name] ?? (f.type === "bool" ? f.default === "1" : f.default ?? "");
+    // Amounts are kept in centimes and typed in dirhams.
+    if (f.type === "money" && v[f.name] !== "" && v[f.name] != null) v[f.name] = (Number(v[f.name]) / 100).toFixed(2);
   }
   return v;
 }
@@ -45,6 +47,21 @@ function useRefOptions(fields: Field[]) {
   return opts;
 }
 
+/** Names already used for lawyers and assignees, plus the signed-in user, to choose from. */
+function usePeople(wanted: boolean) {
+  const [names, setNames] = useState<string[]>([]);
+  useEffect(() => {
+    if (!wanted) return;
+    Promise.all([
+      records.list("matter", { limit: 5000 }), records.list("task", { limit: 5000 }), api.status(),
+    ]).then(([m, t, st]) => {
+      const all = [st.user_name ?? "", ...m.map((r) => String(r.lead_lawyer ?? "")), ...t.map((r) => String(r.assignee ?? ""))];
+      setNames([...new Set(all.map((n) => n.trim()).filter(Boolean))].sort());
+    }).catch(() => {});
+  }, [wanted]);
+  return names;
+}
+
 export function RecordForm({ entity, record, fixed = {}, hide = [], initial, onSaved, onCancel, onDelete, compact }: Props) {
   const { t, lang, errorText } = useI18n();
   const schema = useSchema();
@@ -54,6 +71,7 @@ export function RecordForm({ entity, record, fixed = {}, hide = [], initial, onS
   const [general, setGeneral] = useState("");
   const [busy, setBusy] = useState(false);
   const refOptions = useRefOptions(fields);
+  const people = usePeople(fields.some((f) => f.name === "lead_lawyer" || f.name === "assignee"));
 
   useEffect(() => { if (schema) setValues(initialValues(schema[entity].fields, record, initial)); }, [schema, record?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -68,6 +86,10 @@ export function RecordForm({ entity, record, fixed = {}, hide = [], initial, onS
     for (const f of fields) {
       let v = values[f.name];
       if (f.type === "int" && v !== "" && v != null) v = Number(v);
+      if (f.type === "money" && v !== "" && v != null) {
+        const n = Number(String(v).replace(/\s/g, "").replace(",", "."));
+        v = Number.isFinite(n) ? Math.round(n * 100) : v;
+      }
       if (record && (record[f.name] ?? (f.type === "bool" ? false : "")) === v) continue; // unchanged
       payload[f.name] = v;
     }
@@ -116,7 +138,18 @@ export function RecordForm({ entity, record, fixed = {}, hide = [], initial, onS
         return <input {...common} type="date" className="field" value={String(v ?? "")} onChange={(e) => set(f.name, e.target.value)} />;
       case "int":
         return <input {...common} type="number" min={f.min} max={f.max} className="field" value={String(v ?? "")} onChange={(e) => set(f.name, e.target.value)} />;
+      case "money":
+        return (
+          <div className="relative">
+            <input {...common} inputMode="decimal" dir="ltr" placeholder="0.00" className="field pe-14 text-end tabular-nums" value={String(v ?? "")} onChange={(e) => set(f.name, e.target.value)} />
+            <span className="pointer-events-none absolute inset-y-0 end-3 my-auto h-fit text-[13px] font-semibold text-muted">{lang === "ar" ? "درهم" : "DH"}</span>
+          </div>
+        );
       default:
+        if (f.name === "lead_lawyer" || f.name === "assignee") {
+          return <><input {...common} className="field" list="mizan-people" maxLength={f.max} value={String(v ?? "")} onChange={(e) => set(f.name, e.target.value)} />
+            <datalist id="mizan-people">{people.map((p) => <option key={p} value={p} />)}</datalist></>;
+        }
         return <input {...common} className="field" dir={["email", "phone", "id_number", "name_latin"].includes(f.name) ? "ltr" : undefined}
           maxLength={f.max} value={String(v ?? "")} onChange={(e) => set(f.name, e.target.value)} />;
     }

@@ -41,3 +41,13 @@ export function relativeDay(iso: string, lang: Lang): string {
     return dateText(iso, lang);
   }
 }
+
+/** "12 500,00 د.م." / "12 500,00 MAD" from centimes. */
+export function money(cents: number, lang: Lang): string {
+  const v = (cents ?? 0) / 100;
+  try {
+    return new Intl.NumberFormat(lang === "ar" ? "fr-MA" : "fr-MA", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v) + (lang === "ar" ? " درهم" : " DH");
+  } catch {
+    return v.toFixed(2);
+  }
+}

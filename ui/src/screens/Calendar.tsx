@@ -20,6 +20,7 @@ const words: Record<Lang, Record<string, string>> = {
   ar: {
     title: "الجلسات والآجال", sub: "الجلسات والآجال القانونية لكل الملفات. تُحتسب الآجال من القواعد التي صادق عليها محامو المكتب، مع تخطي أيام السبت والأحد والعطل.",
     agenda: "جدول الأعمال", rules: "قواعد الآجال", holidays: "العطل", add_hearing: "جلسة", add_deadline: "أجل",
+    reply: "تذكير بالجواب عن مذكرة", reply_memo: "المذكرة التي يجب الجواب عنها", reply_memo_ph: "مثال: المذكرة الجوابية للمدعى عليها", reply_received: "تاريخ التوصل بها", reply_by: "آخر أجل للجواب", reply_who: "المحامي المكلف بالجواب", reply_prefix: "الجواب عن", reply_save: "إضافة التذكير", reply_cancel: "إلغاء", reply_hint: "يظهر التذكير في الصفحة الرئيسية وجدول الأعمال إلى أن تؤشروا عليه كمنجز.",
     next7: "7 أيام", next30: "30 يوماً", next90: "3 أشهر", overdue: "آجال فائتة", today: "اليوم", nothing: "لا شيء مبرمج في هذه الفترة.",
     deadline: "أجل", done: "منجز", edit_hearing: "تعديل الجلسة", edit_deadline: "تعديل الأجل", new_hearing: "جلسة جديدة", new_deadline: "أجل جديد",
     rules_intro: "لا يتضمن البرنامج أي أجل جاهز: يُدخل المكتب كل قاعدة مع سندها القانوني واسم المحامي الذي صادق عليها. تُحسب الأيام المتتالية، وإذا صادف آخر يوم سبتاً أو أحداً أو عطلة يُمدد إلى أول يوم عمل. يمكن أيضاً احتساب أيام العمل فقط.",
@@ -33,6 +34,7 @@ const words: Record<Lang, Record<string, string>> = {
   fr: {
     title: "Audiences et délais", sub: "Audiences et délais de tous les dossiers. Les délais sont calculés avec les règles approuvées par les avocats du cabinet, hors samedis, dimanches et jours fériés.",
     agenda: "Agenda", rules: "Règles de délais", holidays: "Jours fériés", add_hearing: "Audience", add_deadline: "Délai",
+    reply: "Rappel : répondre à un mémoire", reply_memo: "Mémoire auquel répondre", reply_memo_ph: "ex. mémoire en réponse du défendeur", reply_received: "Reçu le", reply_by: "Répondre au plus tard le", reply_who: "Avocat chargé de la réponse", reply_prefix: "Répondre à", reply_save: "Ajouter le rappel", reply_cancel: "Annuler", reply_hint: "Le rappel apparaît sur l'accueil et dans l'agenda jusqu'à ce que vous le cochiez.",
     next7: "7 jours", next30: "30 jours", next90: "3 mois", overdue: "Délais dépassés", today: "Aujourd'hui", nothing: "Rien de prévu sur cette période.",
     deadline: "Délai", done: "Fait", edit_hearing: "Modifier l'audience", edit_deadline: "Modifier le délai", new_hearing: "Nouvelle audience", new_deadline: "Nouveau délai",
     rules_intro: "Aucun délai n'est fourni d'office : le cabinet saisit chaque règle avec son fondement juridique et l'avocat qui l'a approuvée. Les jours sont comptés de façon continue ; si le dernier jour tombe un samedi, un dimanche ou un jour férié, le délai est prorogé au premier jour ouvrable. On peut aussi ne compter que les jours ouvrables.",
@@ -355,16 +357,55 @@ export function MatterHearings({ matterId }: { matterId: string }) {
   );
 }
 
+/** A reminder to answer a memorandum: a deadline titled after the memorandum. */
+function ReplyReminder({ matterId, onDone, onCancel }: { matterId: string; onDone: () => void; onCancel: () => void }) {
+  const { lang, errorText } = useI18n();
+  const w = words[lang];
+  const [memo, setMemo] = useState("");
+  const [received, setReceived] = useState(today());
+  const [due, setDue] = useState("");
+  const [who, setWho] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => { records.get("matter", matterId).then((m) => setWho(String(m?.lead_lawyer ?? ""))).catch(() => {}); }, [matterId]);
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!memo.trim() || !due) { setError(`${!memo.trim() ? w.reply_memo : w.reply_by}: ${validationText(lang, "required")}`); return; }
+    try {
+      await records.create("deadline", { matter_id: matterId, title: `${w.reply_prefix} ${memo.trim()}`, due_on: due, starts_on: received || null, assignee: who.trim() || null });
+      onDone();
+    } catch (err) { setError(errorText(asUiError(err))); }
+  }
+  return (
+    <form onSubmit={save} className="grid gap-3 sm:grid-cols-2">
+      <div className="sm:col-span-2"><label className="label" htmlFor="rr-memo">{w.reply_memo}</label><input id="rr-memo" className="field" value={memo} placeholder={w.reply_memo_ph} onChange={(e) => setMemo(e.target.value)} maxLength={150} autoFocus /></div>
+      <div><label className="label" htmlFor="rr-rec">{w.reply_received}</label><input id="rr-rec" type="date" className="field" value={received} onChange={(e) => setReceived(e.target.value)} /></div>
+      <div><label className="label" htmlFor="rr-due">{w.reply_by} <span className="text-red-600">*</span></label><input id="rr-due" type="date" className="field" value={due} onChange={(e) => setDue(e.target.value)} /></div>
+      <div className="sm:col-span-2"><label className="label" htmlFor="rr-who">{w.reply_who}</label><input id="rr-who" className="field" value={who} onChange={(e) => setWho(e.target.value)} maxLength={60} /></div>
+      <p className="hint sm:col-span-2">{w.reply_hint}</p>
+      {error && <p className="error sm:col-span-2">{error}</p>}
+      <div className="flex gap-2 sm:col-span-2"><button type="submit" className="btn-primary">{w.reply_save}</button><button type="button" className="btn-ghost" onClick={onCancel}>{w.reply_cancel}</button></div>
+    </form>
+  );
+}
+
 export function MatterDeadlines({ matterId }: { matterId: string }) {
   const { lang } = useI18n();
   const w = words[lang];
   const [rows, reload] = useList("deadline", { filter: ["matter_id", matterId] });
   const [adding, setAdding] = useState(false);
+  const [replying, setReplying] = useState(false);
   const sorted = [...(rows ?? [])].sort((a, b) => String(a.due_on).localeCompare(String(b.due_on)));
   return (
     <SubList title={w.deadlines} addLabel={w.add_deadline} adding={adding} setAdding={setAdding}
       form={<DeadlineForm matterId={matterId} onSaved={() => { setAdding(false); reload(); }} onCancel={() => setAdding(false)} />}>
-      {sorted.length === 0 && !adding && <Empty text={w.nothing} />}
+      {!adding && !replying && (
+        <button type="button" className="mb-3 inline-flex items-center gap-2 rounded-lg border border-brass/40 bg-brass-soft px-3 py-1.5 text-[13.5px] font-semibold text-brass-3 hover:border-brass" onClick={() => setReplying(true)}>
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 8v4l3 2" /><circle cx="12" cy="12" r="9" /></svg>
+          + {w.reply}
+        </button>
+      )}
+      {replying && <div className="mb-4 rounded-xl border border-brass/30 bg-[#fbf7ec] p-4"><ReplyReminder matterId={matterId} onDone={() => { setReplying(false); reload(); }} onCancel={() => setReplying(false)} /></div>}
+      {sorted.length === 0 && !adding && !replying && <Empty text={w.nothing} />}
       <ul className="divide-y divide-line">
         {sorted.map((d) => {
           const done = d.status === "done";
@@ -373,7 +414,7 @@ export function MatterDeadlines({ matterId }: { matterId: string }) {
             <li key={d.id} className="flex items-center gap-3 py-2.5">
               <input type="checkbox" className="h-4 w-4 accent-brass" checked={done} aria-label={`${w.done}: ${String(d.title)}`}
                 onChange={() => records.update("deadline", d.id, { status: done ? "open" : "done" }).then(reload)} />
-              <span className={`flex-1 ${done ? "text-[#a49d8f] line-through" : ""}`}>{String(d.title)}</span>
+              <span className={`flex-1 ${done ? "text-[#a49d8f] line-through" : ""}`}>{String(d.title)}{d.assignee ? <small className="block text-muted">{String(d.assignee)}</small> : null}</span>
               <Badge tone={late ? "red" : "slate"}>{dateText(String(d.due_on), lang)}</Badge>
             </li>
           );

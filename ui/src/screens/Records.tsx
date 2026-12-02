@@ -8,6 +8,7 @@ import { ActivityLog } from "./Activity";
 import { MatterDeadlines, MatterHearings, UpcomingCard } from "./Calendar";
 import { MatterDocuments } from "./Documents";
 import { MatterDrafts } from "./Drafts";
+import { MatterMoney } from "./Money";
 import { dateText } from "../format";
 
 // ---------------------------------------------------------------- shared pieces
@@ -205,7 +206,7 @@ export function Matters({ openId, onOpen }: { openId: string | null; onOpen: (id
             <table className="w-full text-sm">
               <thead className="text-muted">
                 <tr className="border-b border-line text-start">
-                  {["title", "client_id", "practice_area", "court", "status"].map((k) => (
+                  {["title", "client_id", "lead_lawyer", "court", "status"].map((k) => (
                     <th key={k} className="eyebrow px-5 py-2.5 text-start">{fieldLabel(lang, k)}</th>
                   ))}
                 </tr>
@@ -215,7 +216,7 @@ export function Matters({ openId, onOpen }: { openId: string | null; onOpen: (id
                   <tr key={m.id} className="cursor-pointer hover:bg-paper" onClick={() => onOpen(m.id)}>
                     <td className="px-5 py-3.5"><b className="text-[15px]">{String(m.title)}</b>{m.reference ? <small className="ms-2 text-muted">{String(m.reference)}</small> : null}</td>
                     <td className="px-5 py-3">{String(m.client_name ?? "—")}</td>
-                    <td className="px-5 py-3">{m.practice_area ? choiceLabel(lang, String(m.practice_area)) : "—"}</td>
+                    <td className="px-5 py-3">{m.lead_lawyer ? String(m.lead_lawyer) : "—"}{m.practice_area ? <small className="block text-muted">{choiceLabel(lang, String(m.practice_area))}</small> : null}</td>
                     <td className="px-5 py-3">{String(m.court ?? "—")}{m.court_file_no ? <small className="block text-muted" dir="ltr">{String(m.court_file_no)}</small> : null}</td>
                     <td className="px-5 py-3"><Badge tone={m.status === "open" ? "green" : m.status === "pending" ? "brass" : "slate"}>{choiceLabel(lang, String(m.status))}</Badge></td>
                   </tr>
@@ -270,6 +271,7 @@ function MatterDetail({ id, onBack }: { id: string; onBack: () => void }) {
           )}
         </section>
         <Parties matterId={id} />
+        <MatterMoney matterId={id} />
         <MatterHearings matterId={id} />
         <MatterDeadlines matterId={id} />
         <MatterDrafts matterId={id} />

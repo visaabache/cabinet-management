@@ -36,6 +36,8 @@ pub enum Kind {
     Bool,
     Date,
     Choice { options: &'static [&'static str] },
+    /// An amount of money in centimes (MAD), 0 to `max`.
+    Money { max: i64 },
     /// Reference to a live (not deleted) row of another entity.
     Ref { entity: &'static str },
 }
@@ -82,6 +84,15 @@ const fn dflt(mut field: Field, value: &'static str) -> Field {
     field
 }
 const T: Kind = Kind::Text { max: 200 };
+/// Up to 100 million dirhams, in centimes.
+const MONEY: Kind = Kind::Money { max: 10_000_000_000 };
+
+pub const COURT_EXPENSES: &[&str] = &[
+    "filing", "notification", "expertise", "bailiff", "copies", "stamps", "travel", "translation", "other",
+];
+pub const OFFICE_EXPENSES: &[&str] = &[
+    "rent", "utilities", "secretary", "supplies", "phone", "taxes", "bar_dues", "maintenance", "other",
+];
 const SHORT: Kind = Kind::Text { max: 60 };
 
 pub const ENTITIES: &[Entity] = &[
@@ -126,6 +137,7 @@ pub const ENTITIES: &[Entity] = &[
         children: &[
             ("matter_party", "matter_id"), ("task", "matter_id"), ("time_entry", "matter_id"),
             ("hearing", "matter_id"), ("deadline", "matter_id"), ("document", "matter_id"), ("draft", "matter_id"),
+            ("fee", "matter_id"), ("fee_payment", "matter_id"), ("court_expense", "matter_id"),
         ],
         blocked_by: &[],
     },
@@ -261,6 +273,60 @@ pub const ENTITIES: &[Entity] = &[
         blocked_by: &[],
     },
     Entity {
+        name: "fee",
+        fields: &[
+            req("matter_id", Kind::Ref { entity: "matter" }),
+            search(req("label", T)),
+            req("money", MONEY),
+            f("agreed_on", Kind::Date),
+            search(f("notes", Kind::LongText)),
+        ],
+        extra: &[("matter_title", "(SELECT m.title FROM matter m WHERE m.id = fee.matter_id)")],
+        children: &[],
+        blocked_by: &[],
+    },
+    Entity {
+        name: "fee_payment",
+        fields: &[
+            req("matter_id", Kind::Ref { entity: "matter" }),
+            req("money", MONEY),
+            req("paid_on", Kind::Date),
+            dflt(req("method", Kind::Choice { options: &["cash", "cheque", "transfer", "card", "other"] }), "cash"),
+            search(f("payer", T)),
+            search(f("notes", T)),
+        ],
+        extra: &[("matter_title", "(SELECT m.title FROM matter m WHERE m.id = fee_payment.matter_id)")],
+        children: &[],
+        blocked_by: &[],
+    },
+    Entity {
+        name: "court_expense",
+        fields: &[
+            req("matter_id", Kind::Ref { entity: "matter" }),
+            dflt(req("kind", Kind::Choice { options: COURT_EXPENSES }), "filing"),
+            req("money", MONEY),
+            req("spent_on", Kind::Date),
+            dflt(f("billable", Kind::Bool), "1"),
+            search(f("notes", T)),
+        ],
+        extra: &[("matter_title", "(SELECT m.title FROM matter m WHERE m.id = court_expense.matter_id)")],
+        children: &[],
+        blocked_by: &[],
+    },
+    Entity {
+        name: "office_expense",
+        fields: &[
+            dflt(req("kind", Kind::Choice { options: OFFICE_EXPENSES }), "rent"),
+            search(f("label", T)),
+            req("money", MONEY),
+            req("spent_on", Kind::Date),
+            search(f("notes", T)),
+        ],
+        extra: &[],
+        children: &[],
+        blocked_by: &[],
+    },
+    Entity {
         name: "draft",
         fields: &[
             f("matter_id", Kind::Ref { entity: "matter" }),
@@ -367,6 +433,14 @@ fn to_sql(conn: &Connection, field: &Field, v: &Value) -> Result<SqlValue> {
                 return Err(invalid(field.name, "too_long"));
             }
             SqlValue::Text(text)
+        }
+        Kind::Money { max } => {
+            let n = v.as_i64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
+                .ok_or_else(|| invalid(field.name, "invalid"))?;
+            if n < 0 || n > max {
+                return Err(invalid(field.name, "out_of_range"));
+            }
+            SqlValue::Integer(n)
         }
         Kind::Int { min, max } => {
             let n = v.as_i64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
